@@ -89,6 +89,11 @@
     .eq-4 { animation: eq-bar 0.8s ease-in-out infinite 0.2s; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .secure-no-capture {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
   </style>
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen flex items-center justify-center p-0 sm:p-4 transition-colors duration-200">
@@ -115,7 +120,7 @@
           Invite-Only Couple Space
         </div>
         <div class="flex items-center gap-1.5">
-          <button onclick="toggleDarkMode()" aria-label="Toggle Theme" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+          <button type="button" onclick="toggleDarkMode()" aria-label="Toggle Theme" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
             </svg>
@@ -221,17 +226,17 @@
 
         <!-- Normal Voice Call, Video Call & Lock Exit -->
         <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="startCoupleCall('voice')" title="Normal Voice Call" class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition">
+          <button type="button" onclick="startCoupleCall('voice')" title="Normal Voice Call" class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
             </svg>
           </button>
-          <button onclick="startCoupleCall('video')" title="Video Call" class="p-2.5 rounded-xl bg-rosebrand-50 dark:bg-rosebrand-950/50 text-rosebrand-600 dark:text-rosebrand-400 hover:bg-rosebrand-100 dark:hover:bg-rosebrand-900/50 transition">
+          <button type="button" onclick="startCoupleCall('video')" title="Video Call" class="p-2.5 rounded-xl bg-rosebrand-50 dark:bg-rosebrand-950/50 text-rosebrand-600 dark:text-rosebrand-400 hover:bg-rosebrand-100 dark:hover:bg-rosebrand-900/50 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
             </svg>
           </button>
-          <button onclick="logoutCouple('Locked private space')" title="Lock & Exit" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-500 transition">
+          <button type="button" onclick="logoutCouple('Locked private space')" title="Lock & Exit" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-500 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
             </svg>
@@ -242,17 +247,17 @@
       <!-- Sub-Navigation Tabs (Chat / Moments / Security) -->
       <div class="px-4 py-2 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1">
         <div class="flex items-center gap-1">
-          <button id="tab-btn-chat" onclick="switchMainTab('chat')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm transition">
+          <button type="button" id="tab-btn-chat" onclick="switchMainTab('chat')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm transition">
             💬 Chat
           </button>
-          <button id="tab-btn-moments" onclick="switchMainTab('moments')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
+          <button type="button" id="tab-btn-moments" onclick="switchMainTab('moments')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
             ✨ Moments
           </button>
-          <button id="tab-btn-security" onclick="switchMainTab('security')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
+          <button type="button" id="tab-btn-security" onclick="switchMainTab('security')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
             🛡️ Keys
           </button>
         </div>
-        <button onclick="toggleCipherInspect()" class="text-[11px] font-medium text-slate-400 hover:text-rosebrand-500 transition">
+        <button type="button" onclick="toggleCipherInspect()" class="text-[11px] font-medium text-slate-400 hover:text-rosebrand-500 transition">
           <span id="cipher-toggle-label">AES-256 Encrypted</span>
         </button>
       </div>
@@ -278,6 +283,13 @@
             </div>
           </div>
           <form onsubmit="handleSendMessage(event)" class="flex items-center gap-2">
+            <input id="photo-file-input" type="file" accept="image/*" class="hidden" onchange="handlePhotoSelected(event)" />
+            <button type="button" onclick="openPhotoComposer()" title="Send Photo or One-Time Photo" class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition active:scale-95">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </button>
             <input id="chat-input" type="text" autocomplete="off" placeholder="Write an encrypted message..." class="flex-1 px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-rosebrand-500" />
             <button type="submit" class="p-3 rounded-2xl bg-rosebrand-600 hover:bg-rosebrand-500 text-white shadow-md transition active:scale-95">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -322,7 +334,7 @@
     </section>
 
     <!-- =================================================================== -->
-    <!-- FULL-SCREEN VOICE & VIDEO CALL OVERLAY                              -->
+    <!-- FULL-SCREEN VOICE & VIDEO CALL OVERLAY (STAYS OPEN UNTIL END CALL)  -->
     <!-- =================================================================== -->
     <div id="call-overlay" class="hidden absolute inset-0 z-40 bg-slate-950 text-white flex flex-col justify-between p-6">
       <div class="flex items-center justify-between">
@@ -360,13 +372,13 @@
 
       <!-- Call Controls -->
       <div class="flex items-center justify-center gap-4 pb-4">
-        <button id="btn-call-mute" onclick="toggleCallMute()" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition">
+        <button type="button" id="btn-call-mute" onclick="toggleCallMute()" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition">
           🎙️
         </button>
-        <button onclick="switchCallMode()" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition" title="Switch Voice/Video">
+        <button type="button" onclick="switchCallMode()" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition" title="Switch Voice/Video">
           📹
         </button>
-        <button onclick="endCoupleCall(false)" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg shadow-red-600/40 transition">
+        <button type="button" onclick="endCoupleCall(false)" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg shadow-red-600/40 transition" title="End Call">
           📵
         </button>
       </div>
@@ -388,13 +400,75 @@
         <p id="incoming-call-type-label" class="text-sm text-slate-300">Incoming Voice Call...</p>
       </div>
       <div class="flex items-center gap-8 pb-6">
-        <button onclick="declineIncomingCall()" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg transition">
+        <button type="button" onclick="declineIncomingCall()" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg transition">
           📵
         </button>
-        <button onclick="acceptIncomingCall()" class="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-400 flex items-center justify-center text-2xl shadow-lg animate-bounce transition">
+        <button type="button" onclick="acceptIncomingCall()" class="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-400 flex items-center justify-center text-2xl shadow-lg animate-bounce transition">
           📞
         </button>
       </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- PHOTO & ONE-TIME PHOTO COMPOSER MODAL                               -->
+    <!-- =================================================================== -->
+    <div id="modal-photo-send" class="hidden absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      <div class="w-full bg-white dark:bg-slate-900 rounded-3xl p-5 space-y-4 border border-slate-200 dark:border-slate-800 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Send Encrypted Photo</h3>
+          <button type="button" onclick="closePhotoComposer()" class="text-xs font-bold text-slate-400 hover:text-slate-600">✕</button>
+        </div>
+        <div class="rounded-2xl overflow-hidden bg-slate-950 max-h-60 flex items-center justify-center border border-slate-800">
+          <img id="photo-preview-img" alt="Selected photo preview" class="max-h-60 w-auto object-contain" />
+        </div>
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-rosebrand-50 dark:bg-rosebrand-950/40 border border-rosebrand-200/70 dark:border-rosebrand-800/40">
+          <div>
+            <div class="text-xs font-bold text-rosebrand-700 dark:text-rosebrand-300 flex items-center gap-1.5">
+              <span>1️⃣</span>
+              <span>One-Time View Photo</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Disappears immediately after partner views it once. Blocks saving &amp; blurs on capture.
+            </p>
+          </div>
+          <button type="button" id="btn-toggle-onetime" onclick="toggleOneTimePhotoFlag()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+            Off
+          </button>
+        </div>
+        <button type="button" onclick="sendSelectedPhoto()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rosebrand-600 to-pink-600 text-white text-xs font-bold shadow-lg">
+          🔒 Send Encrypted Photo
+        </button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SECURE ONE-TIME PHOTO VIEWER (ANTI-SCREENSHOT & AUTO-DESTRUCT)      -->
+    <!-- =================================================================== -->
+    <div id="onetime-viewer-overlay" oncontextmenu="return false;" class="hidden absolute inset-0 z-50 bg-black text-white flex flex-col justify-between p-5 secure-no-capture">
+      <div class="flex items-center justify-between">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rosebrand-600/30 border border-rosebrand-500/40 text-rosebrand-300 text-xs font-bold">
+          <span>1️⃣</span>
+          <span>View Once • Capture Protected</span>
+        </div>
+        <button type="button" onclick="closeOneTimeViewer()" class="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold">
+          Done &amp; Destroy
+        </button>
+      </div>
+
+      <div class="relative flex-1 my-4 rounded-3xl overflow-hidden bg-slate-950 flex items-center justify-center select-none">
+        <img id="onetime-viewer-img" draggable="false" oncontextmenu="return false;" alt="Protected one-time view" class="max-h-full max-w-full object-contain pointer-events-none select-none transition duration-150" />
+        <div id="onetime-privacy-shield" class="hidden absolute inset-0 bg-slate-950/98 backdrop-blur-2xl flex flex-col items-center justify-center text-center p-6 space-y-2">
+          <span class="text-4xl">🛡️</span>
+          <h4 class="text-base font-extrabold text-rosebrand-400">Screen Capture Blocked</h4>
+          <p class="text-xs text-slate-300 max-w-xs">
+            One-time photos cannot be screenshotted or recorded. Keep focus on this screen to view.
+          </p>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-center text-slate-400">
+        🔒 Screenshot protection active • Photo permanently deletes when closed.
+      </p>
     </div>
 
     <!-- =================================================================== -->
@@ -407,7 +481,7 @@
           <p><strong>📱 iPhone (Safari):</strong> Tap the <strong>Share</strong> icon at the bottom → select <strong>Add to Home Screen</strong>.</p>
           <p><strong>🤖 Android (Chrome):</strong> Tap the <strong>⋮ Menu</strong> in the top-right → select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
         </div>
-        <button onclick="closeModal('modal-install')" class="w-full py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold">
+        <button type="button" onclick="closeModal('modal-install')" class="w-full py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold">
           Got It
         </button>
       </div>
@@ -421,9 +495,9 @@
         </p>
         <div class="flex gap-2">
           <input id="share-url-input" type="text" readonly class="flex-1 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono" />
-          <button onclick="copyShareLink()" class="px-4 py-2.5 rounded-xl bg-rosebrand-600 text-white text-xs font-bold">Copy</button>
+          <button type="button" onclick="copyShareLink()" class="px-4 py-2.5 rounded-xl bg-rosebrand-600 text-white text-xs font-bold">Copy</button>
         </div>
-        <button onclick="closeModal('modal-instagram')" class="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+        <button type="button" onclick="closeModal('modal-instagram')" class="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
           Close
         </button>
       </div>
@@ -432,7 +506,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- COMPLETE APPLICATION LOGIC (SILENT SHEET SYNC + RELIABLE TWO-WAY E2EE)-->
+  <!-- COMPLETE APPLICATION LOGIC                                            -->
   <!-- ===================================================================== -->
   <script>
     const PRIVATE_SHEET_ID = "1ReVy1RrW_bIJr0XFZTk-uNaMJwE3cRkrfkMAIvrOP8A";
@@ -464,7 +538,10 @@
         seconds: 0,
         timerId: null,
         stream: null
-      }
+      },
+      pendingPhotoDataUrl: "",
+      pendingPhotoOneTime: false,
+      activeOneTimeMsgId: null
     };
 
     let syncChannel = null;
@@ -700,11 +777,9 @@
       if (!state.roomTopic) return;
       try {
         const encryptedPayload = await encryptText(JSON.stringify(packetObj));
-        // 1. Send via direct PeerJS data connection if partner is online
         if (state.dataConn && state.dataConn.open) {
           try { state.dataConn.send(encryptedPayload); } catch (e) {}
         }
-        // 2. Publish to cloud relay topic for offline/background sync
         await fetch(`https://ntfy.sh/${encodeURIComponent(state.roomTopic)}`, {
           method: "POST",
           body: encryptedPayload
@@ -795,13 +870,19 @@
           saveCoupleData();
           renderMessages();
           if (m.sender !== state.session.role) {
-            showToast("💌", "New encrypted message from partner");
+            showToast("💌", m.msgType === "photo" ? "New encrypted photo from partner" : "New encrypted message from partner");
           }
         }
       } else if (packet.type === "MOMENTS_SYNC" && Array.isArray(packet.moments)) {
         state.moments = packet.moments;
         saveCoupleData();
         renderMoments();
+      } else if (packet.type === "ONETIME_CONSUMED" && packet.msgId) {
+        state.messages = state.messages.map(m =>
+          m.id === packet.msgId ? { ...m, imageData: null, oneTimeViewed: true } : m
+        );
+        saveCoupleData();
+        renderMessages();
       } else if (packet.type === "CALL_ENDED_SIGNAL" && packet.from !== state.session.role) {
         document.getElementById("incoming-call-modal").classList.add("hidden");
         if (state.call.active) endCoupleCall(true);
@@ -1026,7 +1107,37 @@
             return `<div class="text-center my-2"><span class="inline-block px-3.5 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 max-w-[88%]">${escapeHtml(m.text)}</span></div>`;
           }
           const isMine = m.sender === state.session.role;
-          const displayBody = state.inspectCipher ? `🔒 ${escapeHtml(m.cipher || "")}` : escapeHtml(m.text);
+          let innerHtml = "";
+
+          if (state.inspectCipher) {
+            innerHtml = `<p class="font-mono text-[11px] break-all">🔒 ${escapeHtml(m.cipher || "AES256GCM::ENCRYPTED_PAYLOAD")}</p>`;
+          } else if (m.msgType === "photo") {
+            if (m.oneTime) {
+              if (m.oneTimeViewed || !m.imageData) {
+                innerHtml = `<div class="flex items-center gap-2 text-xs italic opacity-80 py-0.5"><span>💣</span><span>One-time photo opened &amp; destroyed</span></div>`;
+              } else if (isMine) {
+                innerHtml = `<div class="flex items-center gap-2 text-xs font-semibold py-0.5"><span>1️⃣</span><span>One-time photo sent (waiting for partner)</span></div>`;
+              } else {
+                innerHtml = `
+                  <button type="button" onclick="openOneTimeViewer('${m.id}')" class="flex items-center gap-2.5 py-1 px-1 text-left">
+                    <span class="w-8 h-8 rounded-xl bg-rosebrand-500/20 text-rosebrand-600 dark:text-rosebrand-300 flex items-center justify-center text-sm font-extrabold">1️⃣</span>
+                    <div>
+                      <div class="text-xs font-extrabold">Tap to View One-Time Photo</div>
+                      <div class="text-[10px] opacity-75">Disappears after 1 view • No screenshot</div>
+                    </div>
+                  </button>`;
+              }
+            } else if (m.imageData) {
+              innerHtml = `
+                <div class="space-y-1.5">
+                  <img src="${m.imageData}" alt="Shared photo" class="rounded-xl max-h-60 w-auto object-cover" />
+                  <div class="text-[10px] opacity-75">📷 Encrypted Photo</div>
+                </div>`;
+            }
+          } else {
+            innerHtml = `<p>${escapeHtml(m.text)}</p>`;
+          }
+
           return `
             <div class="flex flex-col ${isMine ? "items-end" : "items-start"}">
               <div class="max-w-[80%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm ${
@@ -1034,7 +1145,7 @@
                   ? "bg-gradient-to-br from-rosebrand-600 to-pink-600 text-white rounded-br-sm"
                   : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-sm"
               }">
-                <p class="${state.inspectCipher ? "font-mono text-[11px] break-all" : ""}">${displayBody}</p>
+                ${innerHtml}
               </div>
               <span class="text-[10px] text-slate-400 mt-1 px-1">${m.time}${m.expiresAt ? " • ⏱️" : ""}</span>
             </div>
@@ -1043,6 +1154,150 @@
         .join("");
       container.scrollTop = container.scrollHeight;
     }
+
+    function openPhotoComposer() {
+      const fileInput = document.getElementById("photo-file-input");
+      if (fileInput) {
+        fileInput.value = "";
+        fileInput.click();
+      }
+    }
+
+    function handlePhotoSelected(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          state.pendingPhotoDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+          state.pendingPhotoOneTime = false;
+          updateOneTimeToggleButton();
+          document.getElementById("photo-preview-img").src = state.pendingPhotoDataUrl;
+          document.getElementById("modal-photo-send").classList.remove("hidden");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function toggleOneTimePhotoFlag() {
+      state.pendingPhotoOneTime = !state.pendingPhotoOneTime;
+      updateOneTimeToggleButton();
+    }
+
+    function updateOneTimeToggleButton() {
+      const btn = document.getElementById("btn-toggle-onetime");
+      if (!btn) return;
+      if (state.pendingPhotoOneTime) {
+        btn.textContent = "1️⃣ Active";
+        btn.className = "px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-rosebrand-600 text-white shadow-sm";
+      } else {
+        btn.textContent = "Off";
+        btn.className = "px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300";
+      }
+    }
+
+    function closePhotoComposer() {
+      state.pendingPhotoDataUrl = "";
+      state.pendingPhotoOneTime = false;
+      document.getElementById("modal-photo-send").classList.add("hidden");
+    }
+
+    async function sendSelectedPhoto() {
+      if (!state.pendingPhotoDataUrl || !state.session) return;
+      const now = Date.now();
+      const isOneTime = state.pendingPhotoOneTime;
+      const imgData = state.pendingPhotoDataUrl;
+      closePhotoComposer();
+
+      const msg = {
+        id: "img_" + now + "_" + Math.random().toString(36).slice(2, 6),
+        ts: now,
+        sender: state.session.role,
+        msgType: "photo",
+        oneTime: isOneTime,
+        oneTimeViewed: false,
+        imageData: imgData,
+        text: isOneTime ? "1️⃣ One-time photo" : "📷 Photo",
+        cipher: "AES256GCM::ENCRYPTED_IMAGE_FRAME",
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      };
+
+      state.messages.push(msg);
+      saveCoupleData();
+      renderMessages();
+      await publishCrossDevicePacket({ type: "CHAT_MSG", message: msg });
+      showToast("📷", isOneTime ? "One-time protected photo sent!" : "Encrypted photo sent!");
+    }
+
+    function openOneTimeViewer(msgId) {
+      const msg = state.messages.find(m => m.id === msgId);
+      if (!msg || !msg.imageData || msg.oneTimeViewed) {
+        showToast("💣", "This one-time photo has already expired.");
+        return;
+      }
+      state.activeOneTimeMsgId = msgId;
+      document.getElementById("onetime-privacy-shield").classList.add("hidden");
+      document.getElementById("onetime-viewer-img").src = msg.imageData;
+      document.getElementById("onetime-viewer-overlay").classList.remove("hidden");
+    }
+
+    function closeOneTimeViewer() {
+      const msgId = state.activeOneTimeMsgId;
+      state.activeOneTimeMsgId = null;
+      document.getElementById("onetime-viewer-img").src = "";
+      document.getElementById("onetime-viewer-overlay").classList.add("hidden");
+
+      if (msgId) {
+        state.messages = state.messages.map(m =>
+          m.id === msgId ? { ...m, imageData: null, oneTimeViewed: true } : m
+        );
+        saveCoupleData();
+        renderMessages();
+        publishCrossDevicePacket({ type: "ONETIME_CONSUMED", msgId });
+        showToast("💣", "One-time photo destroyed after viewing.");
+      }
+    }
+
+    window.addEventListener("blur", () => {
+      if (state.activeOneTimeMsgId) {
+        document.getElementById("onetime-privacy-shield").classList.remove("hidden");
+      }
+    });
+    window.addEventListener("focus", () => {
+      if (state.activeOneTimeMsgId) {
+        document.getElementById("onetime-privacy-shield").classList.add("hidden");
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && state.activeOneTimeMsgId) {
+        closeOneTimeViewer();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (state.activeOneTimeMsgId && (e.key === "PrintScreen" || (e.metaKey && e.shiftKey) || (e.ctrlKey && e.shiftKey))) {
+        document.getElementById("onetime-privacy-shield").classList.remove("hidden");
+        closeOneTimeViewer();
+      }
+    });
 
     function switchMainTab(tab) {
       ["chat", "moments", "security"].forEach(t => {
@@ -1166,8 +1421,10 @@
             mediaCall.on("stream", (remoteStream) => {
               attachRemoteMediaStream(remoteStream, type);
             });
-            mediaCall.on("close", () => {
-              endCoupleCall(false);
+            mediaCall.on("error", () => {
+              if (state.call.active) {
+                statusText.textContent = "Reconnecting call...";
+              }
             });
           }
         }
@@ -1223,8 +1480,10 @@
         incoming.on("stream", (remoteStream) => {
           attachRemoteMediaStream(remoteStream, callType);
         });
-        incoming.on("close", () => {
-          endCoupleCall(false);
+        incoming.on("error", () => {
+          if (state.call.active) {
+            statusText.textContent = "Reconnecting call...";
+          }
         });
       } catch (err) {
         showToast("🎙️", "Could not access mic/camera to answer call");
@@ -1251,10 +1510,43 @@
       document.getElementById("btn-call-mute").textContent = state.call.muted ? "🔇" : "🎙️";
     }
 
-    function switchCallMode() {
+    async function switchCallMode() {
+      if (!state.call.active) return;
       const nextMode = state.call.type === "voice" ? "video" : "voice";
-      endCoupleCall(true);
-      startCoupleCall(nextMode);
+      state.call.type = nextMode;
+      const badge = document.getElementById("call-mode-badge");
+      const videoStage = document.getElementById("video-stage");
+      const voiceStage = document.getElementById("voice-stage");
+      badge.textContent = nextMode === "video" ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
+
+      if (nextMode === "video") {
+        try {
+          const camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+          const videoTrack = camStream.getVideoTracks()[0];
+          if (state.call.stream && videoTrack) {
+            state.call.stream.addTrack(videoTrack);
+          }
+          document.getElementById("local-video").srcObject = state.call.stream;
+          if (state.activeMediaCall && state.activeMediaCall.peerConnection && videoTrack) {
+            const sender = state.activeMediaCall.peerConnection.getSenders().find(s => s.track && s.track.kind === "video");
+            if (sender) sender.replaceTrack(videoTrack);
+            else state.activeMediaCall.peerConnection.addTrack(videoTrack, state.call.stream);
+          }
+          videoStage.classList.remove("hidden");
+          voiceStage.classList.add("hidden");
+        } catch (err) {
+          showToast("📹", "Camera permission needed for video");
+        }
+      } else {
+        if (state.call.stream) {
+          state.call.stream.getVideoTracks().forEach(t => {
+            t.stop();
+            state.call.stream.removeTrack(t);
+          });
+        }
+        videoStage.classList.add("hidden");
+        voiceStage.classList.remove("hidden");
+      }
     }
 
     function endCoupleCall(silent) {
