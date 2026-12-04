@@ -610,8 +610,25 @@
       }
     }
 
+    function connectOutgoingPeerCall(partnerPeerId, stream, type) {
+      if (!state.call.active || !state.peer || state.peer.destroyed) return;
+      const statusText = document.getElementById("call-status-text");
+      const mediaCall = state.peer.call(partnerPeerId, stream, { metadata: { callType: type } });
+      state.activeMediaCall = mediaCall;
+      if (mediaCall) {
+        mediaCall.on("stream", (remoteStream) => {
+          attachRemoteMediaStream(remoteStream, state.call.type);
+        });
+        mediaCall.on("error", () => {
+          if (state.call.active && statusText) {
+            statusText.textContent = "Ringing partner...";
+          }
+        });
+      }
+    }
+
     async function startCoupleCall(type) {
-      if (!state.session) return;
+      if (!state.session || state.call.active) return;
       const wantVideo = type === "video";
       state.call.active = true;
       state.call.startedAt = Date.now();
@@ -631,6 +648,10 @@
 
       try {
         const stream = await acquireCallStream(wantVideo);
+        if (!state.call.active) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
         state.call.stream = stream;
         const vid = document.getElementById("local-video");
         if (vid) vid.srcObject = stream;
@@ -638,19 +659,14 @@
 
         const partnerRole = state.session.role === "him" ? "her" : "him";
         const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
-        if (state.peer && !state.peer.destroyed) {
-          const mediaCall = state.peer.call(partnerPeerId, stream, { metadata: { callType: type } });
-          state.activeMediaCall = mediaCall;
-          if (mediaCall) {
-            mediaCall.on("stream", (remoteStream) => {
-              attachRemoteMediaStream(remoteStream, state.call.type);
-            });
-            mediaCall.on("error", () => {
-              if (state.call.active) {
-                statusText.textContent = "Reconnecting call...";
-              }
-            });
-          }
+
+        if (!state.peer || state.peer.destroyed) {
+          initCrossDevicePeer();
+        }
+        if (state.peer && state.peer.open) {
+          connectOutgoingPeerCall(partnerPeerId, stream, type);
+        } else if (state.peer) {
+          state.peer.once("open", () => connectOutgoingPeerCall(partnerPeerId, stream, type));
         }
       } catch (err) {
         updateCallMediaUI();
@@ -669,11 +685,13 @@
       document.getElementById("incoming-call-modal").classList.add("hidden");
       if (!incoming || !state.session) return;
 
+      state.incomingCallObj = null;
       state.call.active = true;
       state.call.startedAt = Date.now();
       state.call.type = callType;
       state.call.muted = false;
       state.call.cameraOff = !wantVideo;
+      state.call.seconds = 0;
 
       const overlay = document.getElementById("call-overlay");
       const partnerName = document.getElementById("call-partner-name");
@@ -686,6 +704,10 @@
 
       try {
         const stream = await acquireCallStream(wantVideo);
+        if (!state.call.active) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
         state.call.stream = stream;
         const vid = document.getElementById("local-video");
         if (vid) vid.srcObject = stream;
@@ -697,7 +719,7 @@
           attachRemoteMediaStream(remoteStream, state.call.type);
         });
         incoming.on("error", () => {
-          if (state.call.active) {
+          if (state.call.active && statusText) {
             statusText.textContent = "Reconnecting call...";
           }
         });
@@ -1070,7 +1092,7 @@
           state.messages.sort((a, b) => (a.ts || 0) - (b.ts || 0));
           saveCoupleData();
           renderMessages();
-          if (m.sender !== state.session.role) {
+          if (m.sender !== state.session.role && !m.isCallLog) {
             showToast("💌", m.msgType === "photo" ? "New encrypted photo from partner" : "New encrypted message from partner");
           }
         }
@@ -1084,12 +1106,6 @@
         );
         saveCoupleData();
         renderMessages();
-      } else if (packet.type === "CALL_ENDED_SIGNAL" && packet.from !== state.session.role) {
-        const signalTs = Number(packet.ts || 0);
-        if (signalTs > state.call.startedAt) {
-          document.getElementById("incoming-call-modal").classList.add("hidden");
-          if (state.call.active) endCoupleCall(true);
-        }
       }
     }
 
@@ -1593,6 +1609,7 @@
     }
 
     function endCoupleCall(silent) {
+      const wasActive = state.call.active;
       if (state.call.timerId) {
         clearInterval(state.call.timerId);
         state.call.timerId = null;
@@ -1608,26 +1625,29 @@
       const duration = state.call.seconds;
       const callType = state.call.type;
       state.call.active = false;
+      state.call.seconds = 0;
       document.getElementById("call-overlay").classList.add("hidden");
       document.getElementById("incoming-call-modal").classList.add("hidden");
 
-      if (!silent && state.session) {
-        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role, ts: Date.now() });
+      if (!silent && wasActive && state.session) {
         const mins = String(Math.floor(duration / 60)).padStart(2, "0");
         const secs = String(duration % 60).padStart(2, "0");
         const now = Date.now();
-        const logMsg = {
-          id: "call_" + now,
-          ts: now,
-          sender: state.session.role,
-          text: `${callType === "video" ? "📹 Video call" : "📞 Voice call"} ended (${mins}:${secs})`,
-          cipher: "AES256GCM::CALL_SESSION_LOG",
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        };
-        state.messages.push(logMsg);
-        saveCoupleData();
-        renderMessages();
-        publishCrossDevicePacket({ type: "CHAT_MSG", message: logMsg });
+        if (duration > 0) {
+          const logMsg = {
+            id: "call_" + now,
+            ts: now,
+            sender: state.session.role,
+            isCallLog: true,
+            text: `${callType === "video" ? "📹 Video call" : "📞 Voice call"} ended (${mins}:${secs})`,
+            cipher: "AES256GCM::CALL_SESSION_LOG",
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          };
+          state.messages.push(logMsg);
+          saveCoupleData();
+          renderMessages();
+          publishCrossDevicePacket({ type: "CHAT_MSG", message: logMsg });
+        }
       }
     }
 
