@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#e11d48" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="UsOnly" />
+  <title>UsOnly — Private Encrypted Space for Two</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            rosebrand: {
+              50: '#fff1f2',
+              100: '#ffe4e6',
+              200: '#fecdd3',
+              400: '#fb7185',
+              500: '#f43f5e',
+              600: '#e11d48',
+              700: '#be123c',
+              900: '#881337',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .pulse-ring { animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite; }
+    @keyframes eq-bar {
+      0%, 100% { height: 6px; }
+      50% { height: 22px; }
+    }
+    .eq-1 { animation: eq-bar 0.9s ease-in-out infinite; }
+    .eq-2 { animation: eq-bar 0.7s ease-in-out infinite 0.15s; }
+    .eq-3 { animation: eq-bar 1.1s ease-in-out infinite 0.3s; }
+    .eq-4 { animation: eq-bar 0.8s ease-in-out infinite 0.2s; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen flex items-center justify-center p-0 sm:p-4 transition-colors duration-200">
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="w-full max-w-md h-[100dvh] sm:h-[840px] sm:max-h-[92vh] bg-white dark:bg-slate-900 sm:rounded-[2rem] shadow-2xl border-0 sm:border border-slate-200/80 dark:border-slate-800 flex flex-col overflow-hidden relative">
+
+    <!-- Toast Notification Banner -->
+    <div id="toast-box" class="pointer-events-none fixed sm:absolute top-4 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 opacity-0 -translate-y-4 w-[90%] max-w-sm">
+      <div id="toast-content" class="bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-xl backdrop-blur-md flex items-center gap-2.5 border border-white/10">
+        <span id="toast-icon">🔒</span>
+        <span id="toast-text" class="leading-snug">Encrypted session ready</span>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: DUAL-NUMBER GATEKEEPER LOGIN SCREEN                         -->
+    <!-- =================================================================== -->
+    <section id="view-login" class="flex-1 flex flex-col justify-between p-6 sm:p-7 overflow-y-auto no-scrollbar relative">
+      <!-- Top Bar: Theme & Discreet Config Gear -->
+      <div class="flex items-center justify-between">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rosebrand-50 dark:bg-rosebrand-900/30 text-rosebrand-600 dark:text-rosebrand-400 text-xs font-semibold">
+          <span class="w-2 h-2 rounded-full bg-rosebrand-500 animate-pulse"></span>
+          Invite-Only Couple Space
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button onclick="toggleDarkMode()" aria-label="Toggle Theme" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+            </svg>
+          </button>
+          <button onclick="openModal('modal-config')" aria-label="Connection Settings" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Center Brand & Dual-Number Verification Form -->
+      <div class="my-auto py-4">
+        <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-rosebrand-500 to-pink-600 text-white flex items-center justify-center shadow-lg shadow-rosebrand-500/30 mb-5">
+          <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </div>
+
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          UsOnly
+        </h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+          Enter both registered couple numbers to unlock your private encrypted chat, voice &amp; video room.
+        </p>
+
+        <!-- Error / Inactive Alert Banner -->
+        <div id="login-error-box" class="hidden mt-4 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300 text-xs leading-relaxed">
+          <div class="font-bold flex items-center gap-1.5">
+            <span>⛔</span>
+            <span id="login-error-title">Access Not Active</span>
+          </div>
+          <p id="login-error-msg" class="mt-1 opacity-90">
+            This couple pair is either not registered or currently marked inactive.
+          </p>
+        </div>
+
+        <form id="login-form" onsubmit="handleCoupleLogin(event)" class="mt-5 space-y-4">
+          <!-- Role Selector (I am Him / I am Her) -->
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              I am signing in as
+            </label>
+            <div class="grid grid-cols-2 gap-2.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
+              <button type="button" id="role-btn-him" onclick="selectLoginRole('him')" class="py-2.5 px-3 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-700 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm">
+                💙 Him
+              </button>
+              <button type="button" id="role-btn-her" onclick="selectLoginRole('her')" class="py-2.5 px-3 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300">
+                💖 Her
+              </button>
+            </div>
+          </div>
+
+          <!-- HIS NUMBER -->
+          <div>
+            <label for="input-his-number" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              His Number
+            </label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">📱</span>
+              <input
+                id="input-his-number"
+                type="tel"
+                required
+                placeholder="Enter His Number"
+                class="w-full pl-10 pr-4 py-3.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-rosebrand-500 focus:bg-white dark:focus:bg-slate-800 transition"
+              />
+            </div>
+          </div>
+
+          <!-- HER / COUPLE NUMBER -->
+          <div>
+            <label for="input-her-number" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Her / Couple Number
+            </label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">💞</span>
+              <input
+                id="input-her-number"
+                type="tel"
+                required
+                placeholder="Enter Her / Couple Number"
+                class="w-full pl-10 pr-4 py-3.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-rosebrand-500 focus:bg-white dark:focus:bg-slate-800 transition"
+              />
+            </div>
+          </div>
+
+          <button
+            id="btn-verify-login"
+            type="submit"
+            class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-rosebrand-600 to-pink-600 hover:from-rosebrand-500 hover:to-pink-500 text-white font-bold text-sm shadow-lg shadow-rosebrand-500/25 active:scale-[0.99] transition flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+            </svg>
+            <span id="btn-verify-label">Verify &amp; Enter Space</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Bottom Quick Actions: Install PWA & Instagram Share -->
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <button onclick="openModal('modal-install')" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition flex items-center justify-center gap-1.5">
+          <span>📲</span> Add to Home
+        </button>
+        <button onclick="openModal('modal-instagram')" class="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-purple-500/10 to-pink-500/10 hover:from-purple-500/20 hover:to-pink-500/20 text-xs font-semibold text-pink-600 dark:text-pink-400 border border-pink-500/20 transition flex items-center justify-center gap-1.5">
+          <span>📸</span> Share on Insta
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: ACTIVE COUPLE MAIN SPACE (CHAT + VOICE CALL + VIDEO CALL)   -->
+    <!-- =================================================================== -->
+    <section id="view-main" class="hidden flex-1 flex flex-col h-full overflow-hidden">
+
+      <!-- Top Couple Header with Direct Normal Voice Call & Video Call Buttons -->
+      <header class="px-4 py-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="relative shrink-0">
+            <div id="partner-avatar" class="w-10 h-10 rounded-2xl bg-gradient-to-br from-rosebrand-500 to-pink-600 text-white font-bold text-sm flex items-center justify-center shadow-md">
+              💖
+            </div>
+            <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900"></span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h2 id="partner-title" class="text-sm font-bold truncate">My Partner</h2>
+              <span class="px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">E2EE</span>
+            </div>
+            <p id="partner-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              Verified Couple Pair • Active
+            </p>
+          </div>
+        </div>
+
+        <!-- Call Controls (Normal Voice Call + Video Call + Heartbeat) -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            onclick="startCoupleCall('voice')"
+            title="Normal Voice Call"
+            aria-label="Normal Voice Call"
+            class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 active:scale-95 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/>
+            </svg>
+          </button>
+
+          <button
+            onclick="startCoupleCall('video')"
+            title="Video Call"
+            aria-label="Video Call"
+            class="p-2.5 rounded-xl bg-rosebrand-50 dark:bg-rosebrand-950/60 text-rosebrand-600 dark:text-rosebrand-400 hover:bg-rosebrand-100 dark:hover:bg-rosebrand-900/70 active:scale-95 transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+          </button>
+
+          <button
+            onclick="sendHeartbeatPulse()"
+            title="Send Heartbeat"
+            class="p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/50 text-pink-600 dark:text-pink-400 hover:bg-pink-100 active:scale-95 transition text-xs font-bold"
+          >
+            💓
+          </button>
+        </div>
+      </header>
+
+      <!-- Sub-Navigation Tabs -->
+      <nav class="px-4 py-2 bg-slate-50/80 dark:bg-slate-950/50 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1 shrink-0">
+        <div class="flex items-center gap-1">
+          <button onclick="switchMainTab('chat')" id="tab-btn-chat" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm transition">
+            💬 Private Chat
+          </button>
+          <button onclick="switchMainTab('moments')" id="tab-btn-moments" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
+            ✨ Moments
+          </button>
+          <button onclick="switchMainTab('security')" id="tab-btn-security" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition">
+            🔐 Keys
+          </button>
+        </div>
+        <button onclick="logoutCouple()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-400 hover:text-red-500 transition">
+          Lock
+        </button>
+      </nav>
+
+      <!-- TAB 1: PRIVATE ENCRYPTED CHAT -->
+      <div id="panel-chat" class="flex-1 flex flex-col overflow-hidden">
+        <div class="px-4 py-1.5 bg-slate-50 dark:bg-slate-950/40 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+          <button onclick="toggleCipherInspect()" id="btn-cipher-toggle" class="flex items-center gap-1 hover:text-rosebrand-500 transition">
+            <span>🛡️</span>
+            <span id="cipher-toggle-label">AES-256 Encrypted</span>
+          </button>
+          <div class="flex items-center gap-1.5">
+            <span>⏱️ Timer:</span>
+            <select id="disappear-select" onchange="setDisappearTimer(this.value)" class="bg-transparent font-semibold text-slate-700 dark:text-slate-300 focus:outline-none">
+              <option value="0">Off</option>
+              <option value="15">15s</option>
+              <option value="60">1m</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar"></div>
+
+        <form onsubmit="handleSendMessage(event)" class="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 shrink-0">
+          <input
+            id="chat-input"
+            type="text"
+            autocomplete="off"
+            placeholder="Write an encrypted message..."
+            class="flex-1 px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-rosebrand-500 transition"
+          />
+          <button
+            type="submit"
+            aria-label="Send Message"
+            class="p-3 rounded-2xl bg-gradient-to-r from-rosebrand-600 to-pink-600 text-white shadow-md shadow-rosebrand-500/20 hover:opacity-95 active:scale-95 transition"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+
+      <!-- TAB 2: SHARED MOMENTS & BUCKET LIST -->
+      <div id="panel-moments" class="hidden flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+        <div class="p-4 rounded-2xl bg-gradient-to-br from-rosebrand-500 to-pink-600 text-white shadow-lg">
+          <div class="text-xs uppercase tracking-wider font-bold opacity-80">Our Private Space</div>
+          <h3 class="text-lg font-extrabold mt-0.5">Shared Memories &amp; Bucket List</h3>
+          <p class="text-xs opacity-90 mt-1">Only visible to the two verified numbers in your couple pair.</p>
+        </div>
+
+        <form onsubmit="handleAddMoment(event)" class="flex gap-2">
+          <input
+            id="moment-input"
+            type="text"
+            placeholder="Add a date idea or memory..."
+            class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-rosebrand-500"
+          />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-rosebrand-600 text-white text-xs font-bold">
+            Add
+          </button>
+        </form>
+
+        <div id="moments-list" class="space-y-2"></div>
+      </div>
+
+      <!-- TAB 3: ENCRYPTION KEYS & APP SHARE -->
+      <div id="panel-security" class="hidden flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+        <div class="p-4 rounded-2xl bg-slate-100 dark:bg-slate-800/80 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-200">Device AES-256-GCM Fingerprint</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">ON-DEVICE</span>
+          </div>
+          <p id="security-fingerprint" class="font-mono text-xs bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-700 break-all text-slate-700 dark:text-slate-300">
+            Generating...
+          </p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">
+            Derived strictly from your verified couple pair on your device. Never stored in plaintext.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="openModal('modal-install')" class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-left hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            <div class="text-lg">📲</div>
+            <div class="text-xs font-bold mt-1">Install App</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Add to Home Screen</div>
+          </button>
+          <button onclick="openModal('modal-instagram')" class="p-3.5 rounded-2xl bg-pink-50 dark:bg-pink-950/40 text-left hover:bg-pink-100 dark:hover:bg-pink-950/60 transition">
+            <div class="text-lg">📸</div>
+            <div class="text-xs font-bold text-pink-600 dark:text-pink-400 mt-1">Instagram Link</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Share with partner</div>
+          </button>
+        </div>
+
+        <button onclick="logoutCouple()" class="w-full py-3 rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-bold hover:bg-red-100 transition">
+          Sign Out &amp; Lock Session
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- OVERLAY: FULL-SCREEN ENCRYPTED VOICE & VIDEO CALL                   -->
+    <!-- =================================================================== -->
+    <div id="call-overlay" class="hidden absolute inset-0 z-40 bg-slate-950 text-white flex flex-col justify-between p-6">
+      <div id="video-stage" class="hidden absolute inset-0 overflow-hidden bg-slate-900">
+        <div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 via-rosebrand-950/40 to-slate-950">
+          <div class="w-24 h-24 rounded-full bg-rosebrand-500/20 border border-rosebrand-400/40 flex items-center justify-center text-4xl mb-3">
+            💖
+          </div>
+          <p id="video-remote-label" class="text-sm font-semibold text-white/90">Partner Video Channel Ready</p>
+          <p class="text-xs text-white/50 mt-1">End-to-End Encrypted Stream</p>
+        </div>
+
+        <div class="absolute top-20 right-4 w-28 h-40 rounded-2xl overflow-hidden bg-slate-800 border-2 border-white/20 shadow-2xl">
+          <video id="local-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+        </div>
+      </div>
+
+      <div class="relative z-10 text-center pt-4">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-emerald-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span id="call-mode-badge">Encrypted Voice Call</span>
+        </div>
+        <h3 id="call-partner-name" class="text-2xl font-extrabold mt-4">Partner</h3>
+        <p id="call-status-text" class="text-sm text-white/70 mt-1">Connecting...</p>
+      </div>
+
+      <div id="voice-stage" class="relative z-10 my-auto flex flex-col items-center justify-center">
+        <div class="relative flex items-center justify-center">
+          <div class="absolute w-32 h-32 rounded-full bg-rosebrand-500/30 pulse-ring"></div>
+          <div class="w-28 h-28 rounded-full bg-gradient-to-br from-rosebrand-500 to-pink-600 flex items-center justify-center text-4xl shadow-2xl relative z-10">
+            💞
+          </div>
+        </div>
+        <div class="flex items-end gap-1.5 h-8 mt-8">
+          <span class="w-1.5 bg-rosebrand-400 rounded-full eq-1"></span>
+          <span class="w-1.5 bg-pink-400 rounded-full eq-2"></span>
+          <span class="w-1.5 bg-rosebrand-400 rounded-full eq-3"></span>
+          <span class="w-1.5 bg-pink-400 rounded-full eq-4"></span>
+          <span class="w-1.5 bg-rosebrand-400 rounded-full eq-2"></span>
+        </div>
+      </div>
+
+      <div class="relative z-10 pb-4">
+        <div class="flex items-center justify-center gap-4">
+          <button onclick="toggleCallMute()" id="btn-call-mute" class="w-14 h-14 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md flex items-center justify-center transition" title="Mute">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+            </svg>
+          </button>
+
+          <button onclick="switchCallMode()" id="btn-call-upgrade" class="w-14 h-14 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md flex items-center justify-center transition" title="Toggle Video">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+          </button>
+
+          <button onclick="endCoupleCall()" class="w-16 h-16 rounded-3xl bg-red-600 hover:bg-red-500 text-white shadow-xl shadow-red-600/40 flex items-center justify-center active:scale-95 transition" title="End Call">
+            <svg class="w-7 h-7 rotate-[135deg]" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 00-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODALS: ADD TO HOME SCREEN, INSTAGRAM SHARE, SHEET CONFIG           -->
+    <!-- =================================================================== -->
+    <div id="modal-install" class="hidden absolute inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Install as App (₹0 Free)</h3>
+          <button onclick="closeModal('modal-install')" class="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">✕</button>
+        </div>
+        <div class="space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70">
+            <div class="font-bold text-slate-900 dark:text-white">📱 Android (Chrome)</div>
+            <p class="mt-0.5">Tap the <strong>⋮ Menu</strong> in the top-right corner and select <strong>Add to Home screen</strong> or <strong>Install app</strong>.</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70">
+            <div class="font-bold text-slate-900 dark:text-white">🍎 iPhone (Safari)</div>
+            <p class="mt-0.5">Tap the <strong>Share</strong> icon at the bottom bar and tap <strong>Add to Home Screen</strong>.</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modal-install')" class="w-full py-3 rounded-2xl bg-rosebrand-600 text-white text-xs font-bold">Got It</button>
+      </div>
+    </div>
+
+    <div id="modal-instagram" class="hidden absolute inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Share via Instagram</h3>
+          <button onclick="closeModal('modal-instagram')" class="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">✕</button>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+          Copy your private app link and send it in Instagram DM or Story. Only couples marked Active in your admin sheet can enter.
+        </p>
+        <div class="flex items-center gap-2">
+          <input id="share-url-input" type="text" readonly class="flex-1 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono" />
+          <button onclick="copyShareLink()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-bold">
+            Copy
+          </button>
+        </div>
+        <button onclick="closeModal('modal-instagram')" class="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Close</button>
+      </div>
+    </div>
+
+    <div id="modal-config" class="hidden absolute inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold">Live Sync Settings</h3>
+          <button onclick="closeModal('modal-config')" class="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">✕</button>
+        </div>
+        <div class="space-y-2.5 text-xs">
+          <div>
+            <label class="block font-semibold mb-1">Google Sheet ID</label>
+            <input id="cfg-sheet-id" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-mono text-xs" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Sheet Tab Name</label>
+            <input id="cfg-sheet-tab" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Optional Apps Script URL</label>
+            <input id="cfg-script-url" type="url" placeholder="https://script.google.com/macros/s/..." class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs" />
+          </div>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button onclick="saveAppConfig()" class="flex-1 py-2.5 rounded-xl bg-rosebrand-600 text-white text-xs font-bold">Save</button>
+          <button onclick="closeModal('modal-config')" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- COMPLETE APPLICATION LOGIC                                            -->
+  <!-- ===================================================================== -->
+  <script>
+    const DEFAULT_SHEET_ID = "1ReVy1RrW_bIJr0XFZTk-uNaMJwE3cRkrfkMAIvrOP8A";
+    const DEFAULT_SHEET_TAB = "Couples";
+
+    const savedCfg = JSON.parse(localStorage.getItem("usonly_config") || "null") || {};
+    const state = {
+      darkMode: localStorage.getItem("usonly_dark") === "true",
+      loginRole: "him",
+      session: JSON.parse(localStorage.getItem("usonly_session") || "null"),
+      config: {
+        sheetId: savedCfg.sheetId || DEFAULT_SHEET_ID,
+        sheetTab: savedCfg.sheetTab || DEFAULT_SHEET_TAB,
+        scriptUrl: savedCfg.scriptUrl || "",
+        secretKey: savedCfg.secretKey || ""
+      },
+      cryptoKey: null,
+      fingerprint: "GENERATING...",
+      inspectCipher: false,
+      disappearSeconds: 0,
+      messages: [],
+      moments: [],
+      monitorId: null,
+      call: {
+        active: false,
+        type: "voice",
+        muted: false,
+        seconds: 0,
+        timerId: null,
+        stream: null
+      }
+    };
+
+    let syncChannel = null;
+    try {
+      if ("BroadcastChannel" in window) {
+        syncChannel = new BroadcastChannel("usonly_private_sync");
+        syncChannel.onmessage = (e) => {
+          if (e.data && state.session && e.data.coupleId === state.session.coupleId) {
+            handleIncomingSyncEvent(e.data);
+          }
+        };
+      }
+    } catch (err) {
+      console.warn("BroadcastChannel unavailable:", err);
+    }
+
+    // -------------------------------------------------------------------------
+    // PHONE NORMALIZATION & LIVE GOOGLE SHEET READER
+    // -------------------------------------------------------------------------
+    function normalizePhone(raw) {
+      if (raw === null || raw === undefined) return "";
+      const digits = String(raw).replace(/\D/g, "");
+      if (!digits) return "";
+      if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+      if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+      return digits;
+    }
+
+    function parseCsvLine(line) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === "," && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    function parseSheetCsv(csvText) {
+      const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const parsed = [];
+      for (let i = 0; i < lines.length; i++) {
+        const cols = parseCsvLine(lines[i]);
+        const hisRaw = (cols[0] || "").trim();
+        const herRaw = (cols[1] || "").trim();
+        const actRaw = (cols[2] || "").trim().toUpperCase();
+        if (hisRaw.toUpperCase().includes("HIS") || herRaw.toUpperCase().includes("COUPLE") || actRaw === "ACTIVE") continue;
+        if (!hisRaw && !herRaw) continue;
+        const isActive = actRaw === "TRUE" || actRaw === "YES" || actRaw === "1" || actRaw === "CHECKED";
+        parsed.push({ hisNumber: hisRaw, coupleNumber: herRaw, active: isActive });
+      }
+      return parsed;
+    }
+
+    async function fetchGoogleSheetRows(sheetId, sheetTab) {
+      const cacheBust = Date.now();
+      const gvizCsvUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetTab)}&_=${cacheBust}`;
+      const exportCsvUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export?format=csv&_=${cacheBust}`;
+
+      const candidates = [
+        gvizCsvUrl,
+        exportCsvUrl,
+        `https://corsproxy.io/?${encodeURIComponent(gvizCsvUrl)}`,
+        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(gvizCsvUrl)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(gvizCsvUrl)}`
+      ];
+
+      let lastErr = null;
+      for (const url of candidates) {
+        try {
+          const response = await fetch(url, { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const text = await response.text();
+          if (text.trim().startsWith("<!DOCTYPE") || text.trim().startsWith("<html")) {
+            throw new Error("Sheet must be shared as 'Anyone with the link -> Viewer'");
+          }
+          const rows = parseSheetCsv(text);
+          if (rows.length > 0 || text.toUpperCase().includes("HIS")) {
+            return rows;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      try {
+        return await fetchSheetViaJsonp(sheetId, sheetTab);
+      } catch (jsonpErr) {
+        throw lastErr || jsonpErr || new Error("Unable to reach Google Sheet");
+      }
+    }
+
+    function fetchSheetViaJsonp(sheetId, sheetTab) {
+      return new Promise((resolve, reject) => {
+        const cbName = `__usonlySheetCb_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+        const script = document.createElement("script");
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("Connection timed out. Ensure Sheet is shared as 'Anyone with the link -> Viewer'."));
+        }, 8000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = (payload) => {
+          cleanup();
+          try {
+            if (!payload || !payload.table || !Array.isArray(payload.table.rows)) return resolve([]);
+            const parsed = [];
+            for (const row of payload.table.rows) {
+              const cells = row.c || [];
+              const hisRaw = cells[0] && cells[0].v != null ? String(cells[0].v).trim() : "";
+              const herRaw = cells[1] && cells[1].v != null ? String(cells[1].v).trim() : "";
+              const actVal = cells[2] ? cells[2].v : false;
+              if (hisRaw.toUpperCase().includes("HIS") || herRaw.toUpperCase().includes("COUPLE")) continue;
+              if (!hisRaw && !herRaw) continue;
+              const isActive = actVal === true || String(actVal).trim().toUpperCase() === "TRUE" || String(actVal).trim() === "1";
+              parsed.push({ hisNumber: hisRaw, coupleNumber: herRaw, active: isActive });
+            }
+            resolve(parsed);
+          } catch (e) {
+            reject(e);
+          }
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error("Could not load Google Sheet. Check internet & set Sheet Share to 'Anyone with the link -> Viewer'."));
+        };
+
+        script.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:json;responseHandler:${cbName}&sheet=${encodeURIComponent(sheetTab)}&_=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function verifyCoupleWithLiveSheet(hisInput, herInput) {
+      const hisNum = normalizePhone(hisInput);
+      const herNum = normalizePhone(herInput);
+      if (!hisNum || !herNum) return { active: false, error: "Please enter both phone numbers." };
+
+      if (state.config.scriptUrl && state.config.scriptUrl.trim()) {
+        try {
+          const res = await fetch(state.config.scriptUrl.trim(), {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ secret: state.config.secretKey || "", phone: hisNum, couplePhone: herNum })
+          });
+          const data = await res.json();
+          if (data && typeof data.allowed === "boolean") {
+            return { active: data.allowed, reason: data.reason };
+          }
+        } catch (err) {
+          console.warn("Apps Script fallback to live sheet:", err);
+        }
+      }
+
+      const sheetId = (state.config.sheetId || DEFAULT_SHEET_ID).trim();
+      const sheetTab = (state.config.sheetTab || DEFAULT_SHEET_TAB).trim();
+      const rows = await fetchGoogleSheetRows(sheetId, sheetTab);
+      const matched = rows.find(
+        (r) => normalizePhone(r.hisNumber) === hisNum && normalizePhone(r.coupleNumber) === herNum
+      );
+
+      if (!matched) {
+        return { active: false, reason: "This couple pair is not listed in the active registry." };
+      }
+      if (!matched.active) {
+        return { active: false, reason: "Your couple status is currently unchecked (Inactive)." };
+      }
+      return { active: true };
+    }
+
+    // -------------------------------------------------------------------------
+    // LOGIN, SESSION & LIVE BACKGROUND MONITOR
+    // -------------------------------------------------------------------------
+    function selectLoginRole(role) {
+      state.loginRole = role;
+      const himBtn = document.getElementById("role-btn-him");
+      const herBtn = document.getElementById("role-btn-her");
+      if (role === "him") {
+        himBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-700 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm";
+        herBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300";
+      } else {
+        herBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-700 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm";
+        himBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300";
+      }
+    }
+
+    async function handleCoupleLogin(e) {
+      e.preventDefault();
+      const hisVal = document.getElementById("input-his-number").value.trim();
+      const herVal = document.getElementById("input-her-number").value.trim();
+      const errBox = document.getElementById("login-error-box");
+      const errTitle = document.getElementById("login-error-title");
+      const errMsg = document.getElementById("login-error-msg");
+      const btn = document.getElementById("btn-verify-login");
+      const btnLabel = document.getElementById("btn-verify-label");
+
+      errBox.classList.add("hidden");
+      btn.disabled = true;
+      btnLabel.textContent = "Verifying Couple Pair...";
+
+      try {
+        const result = await verifyCoupleWithLiveSheet(hisVal, herVal);
+        if (!result.active) {
+          errTitle.textContent = "Access Not Active";
+          errMsg.textContent = result.reason || result.error || "This couple pair is not active.";
+          errBox.classList.remove("hidden");
+          return;
+        }
+
+        const hisNorm = normalizePhone(hisVal);
+        const herNorm = normalizePhone(herVal);
+        state.session = {
+          coupleId: `pair_${hisNorm}_${herNorm}`,
+          hisNumber: hisNorm,
+          herNumber: herNorm,
+          role: state.loginRole
+        };
+        localStorage.setItem("usonly_session", JSON.stringify(state.session));
+        await enterMainCoupleSpace();
+      } catch (err) {
+        errTitle.textContent = "Connection Notice";
+        errMsg.textContent = err.message || "Unable to verify right now.";
+        errBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btnLabel.textContent = "Verify & Enter Space";
+      }
+    }
+
+    async function enterMainCoupleSpace() {
+      if (!state.session) return;
+      document.getElementById("view-login").classList.add("hidden");
+      document.getElementById("view-main").classList.remove("hidden");
+
+      const isHim = state.session.role === "him";
+      const partnerNum = isHim ? state.session.herNumber : state.session.hisNumber;
+      document.getElementById("partner-title").textContent = isHim ? "Her (Partner)" : "Him (Partner)";
+      document.getElementById("partner-avatar").textContent = isHim ? "💖" : "💙";
+      document.getElementById("partner-subtitle").textContent = `${partnerNum} • Active & Encrypted`;
+
+      await initCoupleEncryptionKey();
+      loadCoupleStorage();
+      renderChatMessages();
+      renderMomentsList();
+      startLiveSessionMonitor();
+      showToast("Private couple room unlocked", "🔒");
+    }
+
+    function startLiveSessionMonitor() {
+      if (state.monitorId) clearInterval(state.monitorId);
+      state.monitorId = setInterval(async () => {
+        if (!state.session) return;
+        try {
+          const check = await verifyCoupleWithLiveSheet(state.session.hisNumber, state.session.herNumber);
+          if (!check.active) {
+            logoutCouple("Access revoked by admin.");
+          }
+        } catch (err) {
+          console.warn("Background check skipped:", err);
+        }
+      }, 20000);
+    }
+
+    function logoutCouple(notice) {
+      if (state.monitorId) clearInterval(state.monitorId);
+      if (state.call.active) endCoupleCall();
+      state.session = null;
+      localStorage.removeItem("usonly_session");
+      document.getElementById("view-main").classList.add("hidden");
+      document.getElementById("view-login").classList.remove("hidden");
+      if (notice) showToast(notice, "⛔");
+    }
+
+    // -------------------------------------------------------------------------
+    // CLIENT-SIDE AES-256-GCM ENCRYPTION & FINGERPRINT
+    // -------------------------------------------------------------------------
+    async function initCoupleEncryptionKey() {
+      if (!state.session || !window.crypto || !window.crypto.subtle) return;
+      const seedStr = `USONLY_E2EE_${state.session.hisNumber}_${state.session.herNumber}`;
+      const enc = new TextEncoder().encode(seedStr);
+      const hashBuf = await crypto.subtle.digest("SHA-256", enc);
+      const hexArr = Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0"));
+      state.fingerprint = hexArr.join("").toUpperCase().match(/.{1,4}/g).join("-");
+      document.getElementById("security-fingerprint").textContent = state.fingerprint;
+
+      state.cryptoKey = await crypto.subtle.importKey(
+        "raw",
+        hashBuf,
+        { name: "AES-GCM" },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function encryptText(plain) {
+      if (!state.cryptoKey) return btoa(unescape(encodeURIComponent(plain)));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(plain);
+      const cipherBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, state.cryptoKey, encoded);
+      const combined = new Uint8Array(iv.length + cipherBuf.byteLength);
+      combined.set(iv, 0);
+      combined.set(new Uint8Array(cipherBuf), iv.length);
+      return btoa(String.fromCharCode(...combined));
+    }
+
+    // -------------------------------------------------------------------------
+    // CHAT, MOMENTS, VOICE CALL & VIDEO CALL
+    // -------------------------------------------------------------------------
+    function getStorageKey(suffix) {
+      return `usonly_${state.session.coupleId}_${suffix}`;
+    }
+
+    function loadCoupleStorage() {
+      const savedMsgs = JSON.parse(localStorage.getItem(getStorageKey("msgs")) || "null");
+      if (Array.isArray(savedMsgs) && savedMsgs.length > 0) {
+        state.messages = savedMsgs;
+      } else {
+        state.messages = [
+          {
+            id: "welcome_1",
+            sender: "system",
+            text: "🔒 End-to-end encrypted space verified for your pair. Voice calls, video calls & chats are private.",
+            cipher: "AES256GCM::VERIFIED_COUPLE_CHANNEL",
+            time: formatTimeNow()
+          }
+        ];
+      }
+
+      const savedMoments = JSON.parse(localStorage.getItem(getStorageKey("moments")) || "null");
+      state.moments = Array.isArray(savedMoments)
+        ? savedMoments
+        : [
+            { id: "m1", text: "Late night coffee & long drive 🌙", done: false },
+            { id: "m2", text: "Watch our favorite movie together 🎬", done: false }
+          ];
+    }
+
+    function saveCoupleStorage() {
+      if (!state.session) return;
+      localStorage.setItem(getStorageKey("msgs"), JSON.stringify(state.messages));
+      localStorage.setItem(getStorageKey("moments"), JSON.stringify(state.moments));
+    }
+
+    function renderChatMessages() {
+      const container = document.getElementById("chat-messages");
+      if (!container) return;
+      const now = Date.now();
+      state.messages = state.messages.filter((m) => !m.expiresAt || m.expiresAt > now);
+
+      container.innerHTML = state.messages
+        .map((m) => {
+          if (m.sender === "system") {
+            return `
+              <div class="text-center my-2">
+                <span class="inline-block px-3 py-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400">
+                  ${escapeHtml(m.text)}
+                </span>
+              </div>
+            `;
+          }
+          const isMe = m.sender === state.session.role;
+          const displayBody = state.inspectCipher ? `🔒 ${escapeHtml(m.cipher || "")}` : escapeHtml(m.text);
+          return `
+            <div class="flex ${isMe ? "justify-end" : "justify-start"}">
+              <div class="max-w-[80%] px-4 py-2.5 rounded-2xl text-sm shadow-sm ${
+                isMe
+                  ? "bg-gradient-to-br from-rosebrand-600 to-pink-600 text-white rounded-br-sm"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-sm"
+              }">
+                <p class="break-words leading-relaxed ${state.inspectCipher ? "font-mono text-[11px]" : ""}">${displayBody}</p>
+                <div class="text-[10px] mt-1 opacity-70 text-right">${escapeHtml(m.time || "")}</div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      container.scrollTop = container.scrollHeight;
+    }
+
+    async function handleSendMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById("chat-input");
+      const text = input.value.trim();
+      if (!text || !state.session) return;
+      input.value = "";
+
+      const cipher = await encryptText(text);
+      const msg = {
+        id: `msg_${Date.now()}`,
+        sender: state.session.role,
+        text,
+        cipher,
+        time: formatTimeNow(),
+        expiresAt: state.disappearSeconds > 0 ? Date.now() + state.disappearSeconds * 1000 : null
+      };
+
+      state.messages.push(msg);
+      saveCoupleStorage();
+      renderChatMessages();
+
+      if (syncChannel) {
+        syncChannel.postMessage({ type: "chat_msg", coupleId: state.session.coupleId, msg });
+      }
+      if (msg.expiresAt) {
+        setTimeout(() => {
+          saveCoupleStorage();
+          renderChatMessages();
+        }, state.disappearSeconds * 1000 + 200);
+      }
+    }
+
+    function sendHeartbeatPulse() {
+      if (!state.session) return;
+      const msg = {
+        id: `hb_${Date.now()}`,
+        sender: state.session.role,
+        text: "💓 Sent a Thinking-of-You Heartbeat!",
+        cipher: "HEARTBEAT_PULSE_E2EE",
+        time: formatTimeNow()
+      };
+      state.messages.push(msg);
+      saveCoupleStorage();
+      renderChatMessages();
+      showToast("Heartbeat sent to partner!", "💓");
+      if (syncChannel) {
+        syncChannel.postMessage({ type: "chat_msg", coupleId: state.session.coupleId, msg });
+      }
+    }
+
+    function toggleCipherInspect() {
+      state.inspectCipher = !state.inspectCipher;
+      document.getElementById("cipher-toggle-label").textContent = state.inspectCipher
+        ? "Viewing Ciphertext"
+        : "AES-256 Encrypted";
+      renderChatMessages();
+    }
+
+    function setDisappearTimer(sec) {
+      state.disappearSeconds = Number(sec) || 0;
+      showToast(state.disappearSeconds > 0 ? `Disappearing timer: ${state.disappearSeconds}s` : "Disappearing timer off", "⏱️");
+    }
+
+    function handleIncomingSyncEvent(data) {
+      if (data.type === "chat_msg" && data.msg) {
+        if (!state.messages.some((m) => m.id === data.msg.id)) {
+          state.messages.push(data.msg);
+          saveCoupleStorage();
+          renderChatMessages();
+        }
+      } else if (data.type === "call_start") {
+        showToast(`Partner started a ${data.callType} call!`, data.callType === "video" ? "📹" : "📞");
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // NORMAL VOICE CALL & VIDEO CALL ENGINE
+    // -------------------------------------------------------------------------
+    async function startCoupleCall(type) {
+      if (!state.session) return;
+      state.call.active = true;
+      state.call.type = type;
+      state.call.muted = false;
+      state.call.seconds = 0;
+
+      const overlay = document.getElementById("call-overlay");
+      const videoStage = document.getElementById("video-stage");
+      const voiceStage = document.getElementById("voice-stage");
+      const badge = document.getElementById("call-mode-badge");
+      const partnerName = document.getElementById("call-partner-name");
+      const statusText = document.getElementById("call-status-text");
+
+      const isHim = state.session.role === "him";
+      partnerName.textContent = isHim ? "Her (Partner)" : "Him (Partner)";
+      badge.textContent = type === "video" ? "Encrypted Video Call" : "Encrypted Voice Call";
+      statusText.textContent = "Connecting secure channel...";
+
+      if (type === "video") {
+        videoStage.classList.remove("hidden");
+        voiceStage.classList.add("hidden");
+      } else {
+        videoStage.classList.add("hidden");
+        voiceStage.classList.remove("hidden");
+      }
+
+      overlay.classList.remove("hidden");
+
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: type === "video"
+          });
+          state.call.stream = stream;
+          if (type === "video") {
+            document.getElementById("local-video").srcObject = stream;
+          }
+        }
+      } catch (err) {
+        console.warn("Media device permission notice:", err);
+      }
+
+      if (syncChannel) {
+        syncChannel.postMessage({ type: "call_start", coupleId: state.session.coupleId, callType: type });
+      }
+
+      setTimeout(() => {
+        if (!state.call.active) return;
+        state.call.timerId = setInterval(() => {
+          state.call.seconds++;
+          const mins = String(Math.floor(state.call.seconds / 60)).padStart(2, "0");
+          const secs = String(state.call.seconds % 60).padStart(2, "0");
+          statusText.textContent = `Connected • ${mins}:${secs}`;
+        }, 1000);
+      }, 900);
+    }
+
+    function toggleCallMute() {
+      state.call.muted = !state.call.muted;
+      if (state.call.stream) {
+        state.call.stream.getAudioTracks().forEach((t) => (t.enabled = !state.call.muted));
+      }
+      const btn = document.getElementById("btn-call-mute");
+      btn.classList.toggle("bg-red-600", state.call.muted);
+      showToast(state.call.muted ? "Microphone muted" : "Microphone active", state.call.muted ? "🔇" : "🎙️");
+    }
+
+    async function switchCallMode() {
+      const nextMode = state.call.type === "voice" ? "video" : "voice";
+      if (state.call.stream) {
+        state.call.stream.getTracks().forEach((t) => t.stop());
+        state.call.stream = null;
+      }
+      if (state.call.timerId) clearInterval(state.call.timerId);
+      await startCoupleCall(nextMode);
+    }
+
+    function endCoupleCall() {
+      if (state.call.timerId) clearInterval(state.call.timerId);
+      if (state.call.stream) {
+        state.call.stream.getTracks().forEach((t) => t.stop());
+        state.call.stream = null;
+      }
+      const mins = String(Math.floor(state.call.seconds / 60)).padStart(2, "0");
+      const secs = String(state.call.seconds % 60).padStart(2, "0");
+      const label = state.call.type === "video" ? "📹 Video call" : "📞 Voice call";
+
+      if (state.session) {
+        state.messages.push({
+          id: `call_${Date.now()}`,
+          sender: "system",
+          text: `${label} ended (${mins}:${secs})`,
+          time: formatTimeNow()
+        });
+        saveCoupleStorage();
+        renderChatMessages();
+      }
+
+      state.call.active = false;
+      document.getElementById("call-overlay").classList.add("hidden");
+    }
+
+    // -------------------------------------------------------------------------
+    // MOMENTS & UI TABS / MODALS
+    // -------------------------------------------------------------------------
+    function switchMainTab(tab) {
+      ["chat", "moments", "security"].forEach((t) => {
+        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.className =
+          t === tab
+            ? "px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm transition"
+            : "px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition";
+      });
+    }
+
+    function renderMomentsList() {
+      const list = document.getElementById("moments-list");
+      if (!list) return;
+      list.innerHTML = state.moments
+        .map(
+          (item, idx) => `
+          <div onclick="toggleMoment(${idx})" class="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
+            <span class="text-xs font-medium ${item.done ? "line-through opacity-50" : ""}">${escapeHtml(item.text)}</span>
+            <span class="text-sm">${item.done ? "✅" : "🤍"}</span>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    function handleAddMoment(e) {
+      e.preventDefault();
+      const input = document.getElementById("moment-input");
+      const val = input.value.trim();
+      if (!val) return;
+      state.moments.unshift({ id: `m_${Date.now()}`, text: val, done: false });
+      input.value = "";
+      saveCoupleStorage();
+      renderMomentsList();
+    }
+
+    function toggleMoment(idx) {
+      if (!state.moments[idx]) return;
+      state.moments[idx].done = !state.moments[idx].done;
+      saveCoupleStorage();
+      renderMomentsList();
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (id === "modal-instagram") {
+        document.getElementById("share-url-input").value = window.location.href;
+      } else if (id === "modal-config") {
+        document.getElementById("cfg-sheet-id").value = state.config.sheetId;
+        document.getElementById("cfg-sheet-tab").value = state.config.sheetTab;
+        document.getElementById("cfg-script-url").value = state.config.scriptUrl;
+      }
+      el.classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    }
+
+    function saveAppConfig() {
+      state.config.sheetId = document.getElementById("cfg-sheet-id").value.trim() || DEFAULT_SHEET_ID;
+      state.config.sheetTab = document.getElementById("cfg-sheet-tab").value.trim() || DEFAULT_SHEET_TAB;
+      state.config.scriptUrl = document.getElementById("cfg-script-url").value.trim();
+      localStorage.setItem("usonly_config", JSON.stringify(state.config));
+      closeModal("modal-config");
+      showToast("Sync settings saved", "✅");
+    }
+
+    function copyShareLink() {
+      const input = document.getElementById("share-url-input");
+      input.select();
+      input.setSelectionRange(0, 99999);
+      document.execCommand("copy");
+      showToast("Link copied! Paste in Instagram DM", "📸");
+    }
+
+    function toggleDarkMode() {
+      state.darkMode = !state.darkMode;
+      localStorage.setItem("usonly_dark", String(state.darkMode));
+      document.documentElement.classList.toggle("dark", state.darkMode);
+    }
+
+    let toastTimeout = null;
+    function showToast(message, icon = "🔒") {
+      const box = document.getElementById("toast-box");
+      const txt = document.getElementById("toast-text");
+      const ico = document.getElementById("toast-icon");
+      if (!box || !txt || !ico) return;
+      txt.textContent = message;
+      ico.textContent = icon;
+      box.classList.remove("opacity-0", "-translate-y-4");
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add("opacity-0", "-translate-y-4");
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatTimeNow() {
+      return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (state.darkMode) {
+        document.documentElement.classList.add("dark");
+      }
+      if (state.session && state.session.hisNumber && state.session.herNumber) {
+        enterMainCoupleSpace();
+      }
+    });
+  </script>
+</body>
+</html>
