@@ -371,14 +371,14 @@
       </div>
 
       <!-- Call Controls -->
-      <div class="flex items-center justify-center gap-4 pb-4">
-        <button type="button" id="btn-call-mute" onclick="toggleCallMute()" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition">
+      <div class="flex items-center justify-center gap-4 pb-4" onclick="event.stopPropagation()">
+        <button type="button" id="btn-call-mute" onclick="event.stopPropagation(); toggleCallMute();" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition" title="Mute / Unmute Mic">
           🎙️
         </button>
-        <button type="button" onclick="switchCallMode()" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition" title="Switch Voice/Video">
+        <button type="button" id="btn-call-video" onclick="event.stopPropagation(); switchCallMode();" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition" title="Camera On / Off">
           📹
         </button>
-        <button type="button" onclick="endCoupleCall(false)" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg shadow-red-600/40 transition" title="End Call">
+        <button type="button" onclick="event.stopPropagation(); endCoupleCall(false);" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg shadow-red-600/40 transition" title="End Call">
           📵
         </button>
       </div>
@@ -535,6 +535,7 @@
         active: false,
         type: "voice",
         muted: false,
+        cameraOff: true,
         seconds: 0,
         timerId: null,
         stream: null
@@ -556,6 +557,203 @@
       }
     } catch (err) {
       console.warn("BroadcastChannel unavailable:", err);
+    }
+
+    async function acquireCallStream(startWithVideo) {
+      try {
+        const fullStream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: { facingMode: "user" }
+        });
+        fullStream.getVideoTracks().forEach(t => {
+          t.enabled = !!startWithVideo;
+        });
+        return fullStream;
+      } catch (err) {
+        const audioOnly = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: false
+        });
+        return audioOnly;
+      }
+    }
+
+    function updateCallMediaUI() {
+      const badge = document.getElementById("call-mode-badge");
+      const videoStage = document.getElementById("video-stage");
+      const voiceStage = document.getElementById("voice-stage");
+      const muteBtn = document.getElementById("btn-call-mute");
+      const camBtn = document.getElementById("btn-call-video");
+
+      const hasActiveVideo =
+        state.call.stream &&
+        state.call.stream.getVideoTracks().some(t => t.enabled);
+
+      if (badge) {
+        badge.textContent = hasActiveVideo ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
+      }
+      if (hasActiveVideo) {
+        videoStage.classList.remove("hidden");
+        voiceStage.classList.add("hidden");
+      } else {
+        videoStage.classList.add("hidden");
+        voiceStage.classList.remove("hidden");
+      }
+      if (muteBtn) {
+        muteBtn.textContent = state.call.muted ? "🔇" : "🎙️";
+        muteBtn.classList.toggle("bg-red-500/40", state.call.muted);
+      }
+      if (camBtn) {
+        camBtn.textContent = hasActiveVideo ? "📹" : "🚫";
+        camBtn.classList.toggle("bg-rosebrand-500/40", hasActiveVideo);
+      }
+    }
+
+    async function startCoupleCall(type) {
+      if (!state.session) return;
+      const wantVideo = type === "video";
+      state.call.active = true;
+      state.call.type = type;
+      state.call.muted = false;
+      state.call.cameraOff = !wantVideo;
+      state.call.seconds = 0;
+
+      const overlay = document.getElementById("call-overlay");
+      const partnerName = document.getElementById("call-partner-name");
+      const statusText = document.getElementById("call-status-text");
+
+      overlay.classList.remove("hidden");
+      partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
+      statusText.textContent = "Ringing partner's phone...";
+      updateCallMediaUI();
+
+      try {
+        const stream = await acquireCallStream(wantVideo);
+        state.call.stream = stream;
+        const vid = document.getElementById("local-video");
+        if (vid) vid.srcObject = stream;
+        updateCallMediaUI();
+
+        const partnerRole = state.session.role === "him" ? "her" : "him";
+        const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
+        if (state.peer && !state.peer.destroyed) {
+          const mediaCall = state.peer.call(partnerPeerId, stream, { metadata: { callType: type } });
+          state.activeMediaCall = mediaCall;
+          if (mediaCall) {
+            mediaCall.on("stream", (remoteStream) => {
+              attachRemoteMediaStream(remoteStream, state.call.type);
+            });
+            mediaCall.on("error", () => {
+              if (state.call.active) {
+                statusText.textContent = "Reconnecting call...";
+              }
+            });
+          }
+        }
+      } catch (err) {
+        updateCallMediaUI();
+        showToast("🎙️", "Allow microphone/camera permission to connect live call");
+      }
+
+      if (syncChannel) {
+        syncChannel.postMessage({ type: "CALL_STARTED", coupleId: state.session.coupleId, callType: type, from: state.session.role });
+      }
+    }
+
+    async function acceptIncomingCall() {
+      const incoming = state.incomingCallObj;
+      const callType = state.incomingCallType || "voice";
+      const wantVideo = callType === "video";
+      document.getElementById("incoming-call-modal").classList.add("hidden");
+      if (!incoming || !state.session) return;
+
+      state.call.active = true;
+      state.call.type = callType;
+      state.call.muted = false;
+      state.call.cameraOff = !wantVideo;
+
+      const overlay = document.getElementById("call-overlay");
+      const partnerName = document.getElementById("call-partner-name");
+      const statusText = document.getElementById("call-status-text");
+
+      overlay.classList.remove("hidden");
+      partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
+      statusText.textContent = "Connecting...";
+      updateCallMediaUI();
+
+      try {
+        const stream = await acquireCallStream(wantVideo);
+        state.call.stream = stream;
+        const vid = document.getElementById("local-video");
+        if (vid) vid.srcObject = stream;
+        updateCallMediaUI();
+
+        incoming.answer(stream);
+        state.activeMediaCall = incoming;
+        incoming.on("stream", (remoteStream) => {
+          attachRemoteMediaStream(remoteStream, state.call.type);
+        });
+        incoming.on("error", () => {
+          if (state.call.active) {
+            statusText.textContent = "Reconnecting call...";
+          }
+        });
+      } catch (err) {
+        showToast("🎙️", "Could not access mic/camera to answer call");
+      }
+    }
+
+    function declineIncomingCall() {
+      document.getElementById("incoming-call-modal").classList.add("hidden");
+      if (state.incomingCallObj) {
+        try { state.incomingCallObj.close(); } catch (e) {}
+        state.incomingCallObj = null;
+      }
+      if (state.session) {
+        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role });
+      }
+    }
+
+    function toggleCallMute() {
+      if (!state.call.active) return;
+      state.call.muted = !state.call.muted;
+      if (state.call.stream) {
+        state.call.stream.getAudioTracks().forEach(t => {
+          t.enabled = !state.call.muted;
+        });
+      }
+      updateCallMediaUI();
+      showToast(state.call.muted ? "🔇" : "🎙️", state.call.muted ? "Microphone muted" : "Microphone unmuted");
+    }
+
+    async function switchCallMode() {
+      if (!state.call.active) return;
+      const nextMode = state.call.type === "voice" ? "video" : "voice";
+      const enableVideo = nextMode === "video";
+      state.call.type = nextMode;
+      state.call.cameraOff = !enableVideo;
+
+      if (state.call.stream) {
+        const videoTracks = state.call.stream.getVideoTracks();
+        if (videoTracks.length > 0) {
+          videoTracks.forEach(t => {
+            t.enabled = enableVideo;
+          });
+          const localVid = document.getElementById("local-video");
+          if (localVid) localVid.srcObject = state.call.stream;
+          const remoteVid = document.getElementById("remote-video");
+          if (remoteVid && remoteVid.srcObject) {
+            remoteVid.play().catch(() => {});
+          }
+        } else if (enableVideo) {
+          showToast("📹", "Camera track unavailable on this device");
+          state.call.type = "voice";
+          state.call.cameraOff = true;
+        }
+      }
+
+      updateCallMediaUI();
+      showToast(enableVideo ? "📹" : "📞", enableVideo ? "Camera turned on" : "Switched to voice mode");
     }
 
     function normalizePhone(raw) {
@@ -1377,176 +1575,6 @@
         const secs = String(state.call.seconds % 60).padStart(2, "0");
         if (statusText) statusText.textContent = `Connected • ${mins}:${secs}`;
       }, 1000);
-    }
-
-    async function startCoupleCall(type) {
-      if (!state.session) return;
-      state.call.active = true;
-      state.call.type = type;
-      state.call.muted = false;
-      state.call.seconds = 0;
-
-      const overlay = document.getElementById("call-overlay");
-      const badge = document.getElementById("call-mode-badge");
-      const partnerName = document.getElementById("call-partner-name");
-      const statusText = document.getElementById("call-status-text");
-      const videoStage = document.getElementById("video-stage");
-      const voiceStage = document.getElementById("voice-stage");
-
-      overlay.classList.remove("hidden");
-      badge.textContent = type === "video" ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
-      partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
-      statusText.textContent = "Ringing partner's phone...";
-
-      try {
-        const constraints = type === "video" ? { audio: true, video: { facingMode: "user" } } : { audio: true, video: false };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        state.call.stream = stream;
-        if (type === "video") {
-          const vid = document.getElementById("local-video");
-          vid.srcObject = stream;
-          videoStage.classList.remove("hidden");
-          voiceStage.classList.add("hidden");
-        } else {
-          videoStage.classList.add("hidden");
-          voiceStage.classList.remove("hidden");
-        }
-
-        const partnerRole = state.session.role === "him" ? "her" : "him";
-        const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
-        if (state.peer && !state.peer.destroyed) {
-          const mediaCall = state.peer.call(partnerPeerId, stream, { metadata: { callType: type } });
-          state.activeMediaCall = mediaCall;
-          if (mediaCall) {
-            mediaCall.on("stream", (remoteStream) => {
-              attachRemoteMediaStream(remoteStream, type);
-            });
-            mediaCall.on("error", () => {
-              if (state.call.active) {
-                statusText.textContent = "Reconnecting call...";
-              }
-            });
-          }
-        }
-      } catch (err) {
-        videoStage.classList.add("hidden");
-        voiceStage.classList.remove("hidden");
-        showToast("🎙️", "Allow microphone/camera permission to connect live call");
-      }
-
-      if (syncChannel) {
-        syncChannel.postMessage({ type: "CALL_STARTED", coupleId: state.session.coupleId, callType: type, from: state.session.role });
-      }
-    }
-
-    async function acceptIncomingCall() {
-      const incoming = state.incomingCallObj;
-      const callType = state.incomingCallType || "voice";
-      document.getElementById("incoming-call-modal").classList.add("hidden");
-      if (!incoming || !state.session) return;
-
-      state.call.active = true;
-      state.call.type = callType;
-      state.call.muted = false;
-
-      const overlay = document.getElementById("call-overlay");
-      const badge = document.getElementById("call-mode-badge");
-      const partnerName = document.getElementById("call-partner-name");
-      const statusText = document.getElementById("call-status-text");
-      const videoStage = document.getElementById("video-stage");
-      const voiceStage = document.getElementById("voice-stage");
-
-      overlay.classList.remove("hidden");
-      badge.textContent = callType === "video" ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
-      partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
-      statusText.textContent = "Connecting...";
-
-      try {
-        const constraints = callType === "video" ? { audio: true, video: { facingMode: "user" } } : { audio: true, video: false };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        state.call.stream = stream;
-        if (callType === "video") {
-          const vid = document.getElementById("local-video");
-          vid.srcObject = stream;
-          videoStage.classList.remove("hidden");
-          voiceStage.classList.add("hidden");
-        } else {
-          videoStage.classList.add("hidden");
-          voiceStage.classList.remove("hidden");
-        }
-
-        incoming.answer(stream);
-        state.activeMediaCall = incoming;
-        incoming.on("stream", (remoteStream) => {
-          attachRemoteMediaStream(remoteStream, callType);
-        });
-        incoming.on("error", () => {
-          if (state.call.active) {
-            statusText.textContent = "Reconnecting call...";
-          }
-        });
-      } catch (err) {
-        showToast("🎙️", "Could not access mic/camera to answer call");
-        endCoupleCall(true);
-      }
-    }
-
-    function declineIncomingCall() {
-      document.getElementById("incoming-call-modal").classList.add("hidden");
-      if (state.incomingCallObj) {
-        try { state.incomingCallObj.close(); } catch (e) {}
-        state.incomingCallObj = null;
-      }
-      if (state.session) {
-        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role });
-      }
-    }
-
-    function toggleCallMute() {
-      state.call.muted = !state.call.muted;
-      if (state.call.stream) {
-        state.call.stream.getAudioTracks().forEach(t => (t.enabled = !state.call.muted));
-      }
-      document.getElementById("btn-call-mute").textContent = state.call.muted ? "🔇" : "🎙️";
-    }
-
-    async function switchCallMode() {
-      if (!state.call.active) return;
-      const nextMode = state.call.type === "voice" ? "video" : "voice";
-      state.call.type = nextMode;
-      const badge = document.getElementById("call-mode-badge");
-      const videoStage = document.getElementById("video-stage");
-      const voiceStage = document.getElementById("voice-stage");
-      badge.textContent = nextMode === "video" ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
-
-      if (nextMode === "video") {
-        try {
-          const camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-          const videoTrack = camStream.getVideoTracks()[0];
-          if (state.call.stream && videoTrack) {
-            state.call.stream.addTrack(videoTrack);
-          }
-          document.getElementById("local-video").srcObject = state.call.stream;
-          if (state.activeMediaCall && state.activeMediaCall.peerConnection && videoTrack) {
-            const sender = state.activeMediaCall.peerConnection.getSenders().find(s => s.track && s.track.kind === "video");
-            if (sender) sender.replaceTrack(videoTrack);
-            else state.activeMediaCall.peerConnection.addTrack(videoTrack, state.call.stream);
-          }
-          videoStage.classList.remove("hidden");
-          voiceStage.classList.add("hidden");
-        } catch (err) {
-          showToast("📹", "Camera permission needed for video");
-        }
-      } else {
-        if (state.call.stream) {
-          state.call.stream.getVideoTracks().forEach(t => {
-            t.stop();
-            state.call.stream.removeTrack(t);
-          });
-        }
-        videoStage.classList.add("hidden");
-        voiceStage.classList.remove("hidden");
-      }
     }
 
     function endCoupleCall(silent) {
