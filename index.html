@@ -533,6 +533,7 @@
       incomingCallType: "voice",
       call: {
         active: false,
+        startedAt: 0,
         type: "voice",
         muted: false,
         cameraOff: true,
@@ -613,6 +614,7 @@
       if (!state.session) return;
       const wantVideo = type === "video";
       state.call.active = true;
+      state.call.startedAt = Date.now();
       state.call.type = type;
       state.call.muted = false;
       state.call.cameraOff = !wantVideo;
@@ -668,6 +670,7 @@
       if (!incoming || !state.session) return;
 
       state.call.active = true;
+      state.call.startedAt = Date.now();
       state.call.type = callType;
       state.call.muted = false;
       state.call.cameraOff = !wantVideo;
@@ -710,7 +713,7 @@
         state.incomingCallObj = null;
       }
       if (state.session) {
-        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role });
+        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role, ts: Date.now() });
       }
     }
 
@@ -1082,8 +1085,11 @@
         saveCoupleData();
         renderMessages();
       } else if (packet.type === "CALL_ENDED_SIGNAL" && packet.from !== state.session.role) {
-        document.getElementById("incoming-call-modal").classList.add("hidden");
-        if (state.call.active) endCoupleCall(true);
+        const signalTs = Number(packet.ts || 0);
+        if (signalTs > state.call.startedAt) {
+          document.getElementById("incoming-call-modal").classList.add("hidden");
+          if (state.call.active) endCoupleCall(true);
+        }
       }
     }
 
@@ -1108,7 +1114,17 @@
       const partnerRole = state.session.role === "him" ? "her" : "him";
       const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
 
-      const peer = new Peer(myPeerId, { debug: 0 });
+      const peer = new Peer(myPeerId, {
+        debug: 0,
+        config: {
+          iceServers: [
+            { urls: "stun:stun.l.google.com:19302" },
+            { urls: "stun:stun1.l.google.com:19302" },
+            { urls: "stun:stun2.l.google.com:19302" },
+            { urls: "stun:global.stun.twilio.com:3478" }
+          ]
+        }
+      });
       state.peer = peer;
 
       peer.on("open", () => {
@@ -1553,15 +1569,14 @@
         remoteAudio.srcObject = remoteStream;
         remoteAudio.play().catch(() => {});
       }
-      if (type === "video") {
-        const remoteVideo = document.getElementById("remote-video");
-        const pill = document.getElementById("video-status-pill");
-        if (remoteVideo) {
-          remoteVideo.srcObject = remoteStream;
-          remoteVideo.play().catch(() => {});
-        }
-        if (pill) pill.textContent = "Partner Video Connected";
+      const remoteVideo = document.getElementById("remote-video");
+      const pill = document.getElementById("video-status-pill");
+      if (remoteVideo) {
+        remoteVideo.srcObject = remoteStream;
+        remoteVideo.play().catch(() => {});
       }
+      if (pill) pill.textContent = "Partner Video Connected";
+      updateCallMediaUI();
       startCallDurationTimer();
     }
 
@@ -1597,7 +1612,7 @@
       document.getElementById("incoming-call-modal").classList.add("hidden");
 
       if (!silent && state.session) {
-        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role });
+        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role, ts: Date.now() });
         const mins = String(Math.floor(duration / 60)).padStart(2, "0");
         const secs = String(duration % 60).padStart(2, "0");
         const now = Date.now();
