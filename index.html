@@ -43,6 +43,7 @@
     })();
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -331,9 +332,11 @@
 
       <!-- Video Preview Stage -->
       <div id="video-stage" class="hidden relative flex-1 my-4 rounded-3xl overflow-hidden bg-slate-900 border border-white/10 flex items-center justify-center">
-        <video id="local-video" autoplay muted playsinline class="w-full h-full object-cover"></video>
-        <div class="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-black/60 text-xs">You (Camera Active)</div>
+        <video id="remote-video" autoplay playsinline class="w-full h-full object-cover"></video>
+        <video id="local-video" autoplay muted playsinline class="w-28 h-36 object-cover rounded-2xl border-2 border-white/30 shadow-lg absolute top-3 right-3 bg-slate-800"></video>
+        <div id="video-status-pill" class="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-black/60 text-xs">Connecting partner video...</div>
       </div>
+      <audio id="remote-audio" autoplay playsinline class="hidden"></audio>
 
       <!-- Voice Call Stage -->
       <div id="voice-stage" class="my-auto text-center space-y-4">
@@ -370,7 +373,30 @@
     </div>
 
     <!-- =================================================================== -->
-    <!-- MODALS: ADD TO HOME SCREEN & SHARE ON INSTAGRAM (USER-ONLY)         -->
+    <!-- INCOMING CALL MODAL (RINGS ON PARTNER'S PHONE)                      -->
+    <!-- =================================================================== -->
+    <div id="incoming-call-modal" class="hidden absolute inset-0 z-50 bg-slate-950/95 backdrop-blur-md text-white flex flex-col items-center justify-between p-8">
+      <div class="text-xs font-bold uppercase tracking-widest text-emerald-400">🔒 Encrypted Incoming Call</div>
+      <div class="text-center space-y-4">
+        <div class="relative w-28 h-28 mx-auto flex items-center justify-center">
+          <div class="absolute inset-0 rounded-full bg-emerald-500/30 pulse-ring"></div>
+          <div class="w-28 h-28 rounded-full bg-gradient-to-br from-rosebrand-500 to-pink-600 flex items-center justify-center text-5xl shadow-2xl relative z-10">
+            💖
+          </div>
+        </div>
+        <h3 id="incoming-caller-name" class="text-2xl font-extrabold">Partner</h3>
+        <p id="incoming-call-type-label" class="text-sm text-slate-300">Incoming Voice Call...</p>
+      </div>
+      <div class="flex items-center gap-8 pb-6">
+        <button onclick="declineIncomingCall()" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg transition">
+          📵
+        </button>
+        <button onclick="acceptIncomingCall()" class="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-400 flex items-center justify-center text-2xl shadow-lg animate-bounce transition">
+          📞
+        </button>
+      </div>
+    </div>
+
     <!-- =================================================================== -->
     <div id="modal-install" class="hidden absolute inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
       <div class="w-full bg-white dark:bg-slate-900 rounded-3xl p-6 space-y-4 border border-slate-200 dark:border-slate-800">
@@ -421,6 +447,12 @@
       messages: [],
       moments: [],
       monitorId: null,
+      roomTopic: "",
+      msgStreamAbort: null,
+      peer: null,
+      activeMediaCall: null,
+      incomingCallObj: null,
+      incomingCallType: "voice",
       call: {
         active: false,
         type: "voice",
@@ -620,10 +652,12 @@
           .join("")
           .toUpperCase();
         state.fingerprint = hex.match(/.{1,4}/g).slice(0, 8).join(" ");
+        state.roomTopic = "usonly_e2ee_" + hex.slice(0, 32).toLowerCase();
         const fpEl = document.getElementById("security-fingerprint");
         if (fpEl) fpEl.textContent = state.fingerprint;
       } catch (err) {
         state.fingerprint = "LOCAL-AES256-VERIFIED";
+        state.roomTopic = "usonly_e2ee_" + coupleId.replace(/[^a-z0-9]/gi, "_");
       }
     }
 
@@ -640,6 +674,128 @@
       return btoa(binary);
     }
 
+    async function decryptText(cipherBase64) {
+      if (!cipherBase64) return "";
+      if (!state.cryptoKey) {
+        try { return decodeURIComponent(escape(atob(cipherBase64))); } catch (e) { return cipherBase64; }
+      }
+      try {
+        const binary = atob(cipherBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const iv = bytes.slice(0, 12);
+        const data = bytes.slice(12);
+        const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, state.cryptoKey, data);
+        return new TextDecoder().decode(plainBuf);
+      } catch (err) {
+        return "[Encrypted Message]";
+      }
+    }
+
+    async function publishCrossDevicePacket(packetObj) {
+      if (!state.roomTopic) return;
+      try {
+        const encryptedPayload = await encryptText(JSON.stringify(packetObj));
+        await fetch(`https://ntfy.sh/${encodeURIComponent(state.roomTopic)}`, {
+          method: "POST",
+          body: encryptedPayload
+        });
+      } catch (err) {
+        console.warn("Cross-device relay send retry:", err);
+      }
+    }
+
+    async function startCrossDeviceMessageStream() {
+      if (!state.roomTopic) return;
+      if (state.msgStreamAbort) state.msgStreamAbort.abort();
+      const controller = new AbortController();
+      state.msgStreamAbort = controller;
+
+      try {
+        const res = await fetch(`https://ntfy.sh/${encodeURIComponent(state.roomTopic)}/json?since=12h`, {
+          signal: controller.signal
+        });
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const evt = JSON.parse(line);
+              if (evt.event === "message" && evt.message) {
+                const decryptedStr = await decryptText(evt.message);
+                const packet = JSON.parse(decryptedStr);
+                await handleCrossDevicePacket(packet);
+              }
+            } catch (e) {
+              // Ignore non-JSON keepalive lines
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== "AbortError" && state.session) {
+          setTimeout(() => startCrossDeviceMessageStream(), 3000);
+        }
+      }
+    }
+
+    async function handleCrossDevicePacket(packet) {
+      if (!packet || !state.session) return;
+      if (packet.type === "CHAT_MSG" && packet.message) {
+        const m = packet.message;
+        if (!state.messages.some(existing => existing.id === m.id)) {
+          state.messages.push(m);
+          state.messages.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+          saveCoupleData();
+          renderMessages();
+          if (m.sender !== state.session.role) {
+            showToast("💌", "New encrypted message from partner");
+          }
+        }
+      } else if (packet.type === "MOMENTS_SYNC" && Array.isArray(packet.moments)) {
+        state.moments = packet.moments;
+        saveCoupleData();
+        renderMoments();
+      } else if (packet.type === "CALL_ENDED_SIGNAL" && packet.from !== state.session.role) {
+        document.getElementById("incoming-call-modal").classList.add("hidden");
+        if (state.call.active) endCoupleCall(true);
+      }
+    }
+
+    function initCrossDevicePeer() {
+      if (!state.session || !state.roomTopic || typeof Peer === "undefined") return;
+      if (state.peer) {
+        try { state.peer.destroy(); } catch (e) {}
+      }
+      const myPeerId = `${state.roomTopic}_${state.session.role}`;
+      const peer = new Peer(myPeerId, { debug: 0 });
+      state.peer = peer;
+
+      peer.on("call", (incomingCall) => {
+        state.incomingCallObj = incomingCall;
+        state.incomingCallType = (incomingCall.metadata && incomingCall.metadata.callType) || "voice";
+        const callerLabel = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
+        document.getElementById("incoming-caller-name").textContent = callerLabel;
+        document.getElementById("incoming-call-type-label").textContent =
+          state.incomingCallType === "video" ? "Incoming Encrypted Video Call..." : "Incoming Encrypted Voice Call...";
+        document.getElementById("incoming-call-modal").classList.remove("hidden");
+      });
+
+      peer.on("disconnected", () => {
+        if (state.session && peer && !peer.destroyed) {
+          try { peer.reconnect(); } catch (e) {}
+        }
+      });
+    }
+
     async function enterMainCoupleSpace() {
       if (!state.session) return;
       document.getElementById("view-login").classList.add("hidden");
@@ -654,6 +810,8 @@
       loadCoupleData();
       renderMessages();
       renderMoments();
+      startCrossDeviceMessageStream();
+      initCrossDevicePeer();
       startLiveSessionMonitor();
       showToast("🔒", "Private encrypted room unlocked");
     }
@@ -677,6 +835,14 @@
       if (state.monitorId) {
         clearInterval(state.monitorId);
         state.monitorId = null;
+      }
+      if (state.msgStreamAbort) {
+        state.msgStreamAbort.abort();
+        state.msgStreamAbort = null;
+      }
+      if (state.peer) {
+        try { state.peer.destroy(); } catch (e) {}
+        state.peer = null;
       }
       if (state.call.active) endCoupleCall(true);
       state.session = null;
@@ -723,18 +889,21 @@
 
       const cipher = await encryptText(text);
       const ttl = Number(state.disappearSeconds || 0);
+      const now = Date.now();
       const msg = {
-        id: "msg_" + Date.now(),
+        id: "msg_" + now + "_" + Math.random().toString(36).slice(2, 6),
+        ts: now,
         sender: state.session.role,
         text,
         cipher,
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        expiresAt: ttl > 0 ? Date.now() + ttl * 1000 : null
+        expiresAt: ttl > 0 ? now + ttl * 1000 : null
       };
 
       state.messages.push(msg);
       saveCoupleData();
       renderMessages();
+      publishCrossDevicePacket({ type: "CHAT_MSG", message: msg });
 
       if (syncChannel) {
         syncChannel.postMessage({ type: "NEW_MESSAGE", coupleId: state.session.coupleId, message: msg });
@@ -750,8 +919,10 @@
 
     function sendHeartbeatPulse() {
       if (!state.session) return;
+      const now = Date.now();
       const msg = {
-        id: "hb_" + Date.now(),
+        id: "hb_" + now + "_" + Math.random().toString(36).slice(2, 6),
+        ts: now,
         sender: state.session.role,
         text: "💓 Sent a Thinking-of-You Heartbeat!",
         cipher: "AES256GCM::HEARTBEAT_PULSE",
@@ -760,6 +931,7 @@
       state.messages.push(msg);
       saveCoupleData();
       renderMessages();
+      publishCrossDevicePacket({ type: "CHAT_MSG", message: msg });
       showToast("💓", "Heartbeat pulse sent!");
       if (syncChannel) {
         syncChannel.postMessage({ type: "NEW_MESSAGE", coupleId: state.session.coupleId, message: msg });
@@ -827,31 +999,43 @@
       state.moments.unshift({ id: "mom_" + Date.now(), text, done: false });
       saveCoupleData();
       renderMoments();
+      publishCrossDevicePacket({ type: "MOMENTS_SYNC", moments: state.moments });
     }
 
     function toggleMoment(id) {
       state.moments = state.moments.map(m => (m.id === id ? { ...m, done: !m.done } : m));
       saveCoupleData();
       renderMoments();
+      publishCrossDevicePacket({ type: "MOMENTS_SYNC", moments: state.moments });
+    }
+    function attachRemoteMediaStream(remoteStream, type) {
+      const remoteAudio = document.getElementById("remote-audio");
+      if (remoteAudio) {
+        remoteAudio.srcObject = remoteStream;
+        remoteAudio.play().catch(() => {});
+      }
+      if (type === "video") {
+        const remoteVideo = document.getElementById("remote-video");
+        const pill = document.getElementById("video-status-pill");
+        if (remoteVideo) {
+          remoteVideo.srcObject = remoteStream;
+          remoteVideo.play().catch(() => {});
+        }
+        if (pill) pill.textContent = "Partner Video Connected";
+      }
+      startCallDurationTimer();
     }
 
-    function renderMoments() {
-      const list = document.getElementById("moments-list");
-      if (!list) return;
-      if (state.moments.length === 0) {
-        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">No shared moments added yet.</p>`;
-        return;
-      }
-      list.innerHTML = state.moments
-        .map(
-          m => `
-          <button onclick="toggleMoment('${m.id}')" class="w-full p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center gap-3 text-left transition">
-            <span class="text-base">${m.done ? "✅" : "🤍"}</span>
-            <span class="text-xs font-medium ${m.done ? "line-through text-slate-400" : ""}">${escapeHtml(m.text)}</span>
-          </button>
-        `
-        )
-        .join("");
+    function startCallDurationTimer() {
+      const statusText = document.getElementById("call-status-text");
+      if (state.call.timerId) clearInterval(state.call.timerId);
+      state.call.seconds = 0;
+      state.call.timerId = setInterval(() => {
+        state.call.seconds++;
+        const mins = String(Math.floor(state.call.seconds / 60)).padStart(2, "0");
+        const secs = String(state.call.seconds % 60).padStart(2, "0");
+        if (statusText) statusText.textContent = `Connected • ${mins}:${secs}`;
+      }, 1000);
     }
 
     async function startCoupleCall(type) {
@@ -871,7 +1055,7 @@
       overlay.classList.remove("hidden");
       badge.textContent = type === "video" ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
       partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
-      statusText.textContent = "Connected • 00:00";
+      statusText.textContent = "Ringing partner's phone...";
 
       try {
         const constraints = type === "video" ? { audio: true, video: { facingMode: "user" } } : { audio: true, video: false };
@@ -886,22 +1070,143 @@
           videoStage.classList.add("hidden");
           voiceStage.classList.remove("hidden");
         }
+
+        const partnerRole = state.session.role === "him" ? "her" : "him";
+        const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
+        if (state.peer && !state.peer.destroyed) {
+          const mediaCall = state.peer.call(partnerPeerId, stream, { metadata: { callType: type } });
+          state.activeMediaCall = mediaCall;
+          if (mediaCall) {
+            mediaCall.on("stream", (remoteStream) => {
+              attachRemoteMediaStream(remoteStream, type);
+            });
+            mediaCall.on("close", () => {
+              endCoupleCall(false);
+            });
+          }
+        }
       } catch (err) {
         videoStage.classList.add("hidden");
         voiceStage.classList.remove("hidden");
-        showToast("🎙️", "Simulated secure call (mic/camera permission unavailable)");
+        showToast("🎙️", "Allow microphone/camera permission to connect live call");
       }
-
-      if (state.call.timerId) clearInterval(state.call.timerId);
-      state.call.timerId = setInterval(() => {
-        state.call.seconds++;
-        const mins = String(Math.floor(state.call.seconds / 60)).padStart(2, "0");
-        const secs = String(state.call.seconds % 60).padStart(2, "0");
-        statusText.textContent = `Connected • ${mins}:${secs}`;
-      }, 1000);
 
       if (syncChannel) {
         syncChannel.postMessage({ type: "CALL_STARTED", coupleId: state.session.coupleId, callType: type, from: state.session.role });
+      }
+    }
+
+    async function acceptIncomingCall() {
+      const incoming = state.incomingCallObj;
+      const callType = state.incomingCallType || "voice";
+      document.getElementById("incoming-call-modal").classList.add("hidden");
+      if (!incoming || !state.session) return;
+
+      state.call.active = true;
+      state.call.type = callType;
+      state.call.muted = false;
+
+      const overlay = document.getElementById("call-overlay");
+      const badge = document.getElementById("call-mode-badge");
+      const partnerName = document.getElementById("call-partner-name");
+      const statusText = document.getElementById("call-status-text");
+      const videoStage = document.getElementById("video-stage");
+      const voiceStage = document.getElementById("voice-stage");
+
+      overlay.classList.remove("hidden");
+      badge.textContent = callType === "video" ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
+      partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
+      statusText.textContent = "Connecting...";
+
+      try {
+        const constraints = callType === "video" ? { audio: true, video: { facingMode: "user" } } : { audio: true, video: false };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        state.call.stream = stream;
+        if (callType === "video") {
+          const vid = document.getElementById("local-video");
+          vid.srcObject = stream;
+          videoStage.classList.remove("hidden");
+          voiceStage.classList.add("hidden");
+        } else {
+          videoStage.classList.add("hidden");
+          voiceStage.classList.remove("hidden");
+        }
+
+        incoming.answer(stream);
+        state.activeMediaCall = incoming;
+        incoming.on("stream", (remoteStream) => {
+          attachRemoteMediaStream(remoteStream, callType);
+        });
+        incoming.on("close", () => {
+          endCoupleCall(false);
+        });
+      } catch (err) {
+        showToast("🎙️", "Could not access mic/camera to answer call");
+        endCoupleCall(true);
+      }
+    }
+
+    function declineIncomingCall() {
+      document.getElementById("incoming-call-modal").classList.add("hidden");
+      if (state.incomingCallObj) {
+        try { state.incomingCallObj.close(); } catch (e) {}
+        state.incomingCallObj = null;
+      }
+      if (state.session) {
+        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role });
+      }
+    }
+
+    function toggleCallMute() {
+      state.call.muted = !state.call.muted;
+      if (state.call.stream) {
+        state.call.stream.getAudioTracks().forEach(t => (t.enabled = !state.call.muted));
+      }
+      document.getElementById("btn-call-mute").textContent = state.call.muted ? "🔇" : "🎙️";
+    }
+
+    function switchCallMode() {
+      const nextMode = state.call.type === "voice" ? "video" : "voice";
+      endCoupleCall(true);
+      startCoupleCall(nextMode);
+    }
+
+    function endCoupleCall(silent) {
+      if (state.call.timerId) {
+        clearInterval(state.call.timerId);
+        state.call.timerId = null;
+      }
+      if (state.activeMediaCall) {
+        try { state.activeMediaCall.close(); } catch (e) {}
+        state.activeMediaCall = null;
+      }
+      if (state.call.stream) {
+        state.call.stream.getTracks().forEach(t => t.stop());
+        state.call.stream = null;
+      }
+      const duration = state.call.seconds;
+      const callType = state.call.type;
+      state.call.active = false;
+      document.getElementById("call-overlay").classList.add("hidden");
+      document.getElementById("incoming-call-modal").classList.add("hidden");
+
+      if (!silent && state.session) {
+        publishCrossDevicePacket({ type: "CALL_ENDED_SIGNAL", from: state.session.role });
+        const mins = String(Math.floor(duration / 60)).padStart(2, "0");
+        const secs = String(duration % 60).padStart(2, "0");
+        const now = Date.now();
+        const logMsg = {
+          id: "call_" + now,
+          ts: now,
+          sender: state.session.role,
+          text: `${callType === "video" ? "📹 Video call" : "📞 Voice call"} ended (${mins}:${secs})`,
+          cipher: "AES256GCM::CALL_SESSION_LOG",
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        };
+        state.messages.push(logMsg);
+        saveCoupleData();
+        renderMessages();
+        publishCrossDevicePacket({ type: "CHAT_MSG", message: logMsg });
       }
     }
 
