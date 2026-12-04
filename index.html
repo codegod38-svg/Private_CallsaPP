@@ -108,7 +108,7 @@
     <!-- VIEW 1: DUAL-NUMBER GATEKEEPER LOGIN SCREEN                         -->
     <!-- =================================================================== -->
     <section id="view-login" class="flex-1 flex flex-col justify-between p-6 sm:p-7 overflow-y-auto no-scrollbar relative">
-      <!-- Top Bar: Theme & Discreet Config Gear -->
+      <!-- Top Bar -->
       <div class="flex items-center justify-between">
         <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rosebrand-50 dark:bg-rosebrand-900/30 text-rosebrand-600 dark:text-rosebrand-400 text-xs font-semibold">
           <span class="w-2 h-2 rounded-full bg-rosebrand-500 animate-pulse"></span>
@@ -366,7 +366,7 @@
         <button onclick="switchCallMode()" class="w-14 h-14 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xl transition" title="Switch Voice/Video">
           📹
         </button>
-        <button onclick="endCoupleCall()" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg shadow-red-600/40 transition">
+        <button onclick="endCoupleCall(false)" class="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-2xl shadow-lg shadow-red-600/40 transition">
           📵
         </button>
       </div>
@@ -397,6 +397,8 @@
       </div>
     </div>
 
+    <!-- =================================================================== -->
+    <!-- INSTALL & INSTAGRAM MODALS                                          -->
     <!-- =================================================================== -->
     <div id="modal-install" class="hidden absolute inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
       <div class="w-full bg-white dark:bg-slate-900 rounded-3xl p-6 space-y-4 border border-slate-200 dark:border-slate-800">
@@ -430,7 +432,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- COMPLETE APPLICATION LOGIC (100% SILENT BACKGROUND SHEET SYNC)        -->
+  <!-- COMPLETE APPLICATION LOGIC (SILENT SHEET SYNC + RELIABLE TWO-WAY E2EE)-->
   <!-- ===================================================================== -->
   <script>
     const PRIVATE_SHEET_ID = "1ReVy1RrW_bIJr0XFZTk-uNaMJwE3cRkrfkMAIvrOP8A";
@@ -447,9 +449,11 @@
       messages: [],
       moments: [],
       monitorId: null,
+      pollTimerId: null,
       roomTopic: "",
       msgStreamAbort: null,
       peer: null,
+      dataConn: null,
       activeMediaCall: null,
       incomingCallObj: null,
       incomingCallType: "voice",
@@ -696,6 +700,11 @@
       if (!state.roomTopic) return;
       try {
         const encryptedPayload = await encryptText(JSON.stringify(packetObj));
+        // 1. Send via direct PeerJS data connection if partner is online
+        if (state.dataConn && state.dataConn.open) {
+          try { state.dataConn.send(encryptedPayload); } catch (e) {}
+        }
+        // 2. Publish to cloud relay topic for offline/background sync
         await fetch(`https://ntfy.sh/${encodeURIComponent(state.roomTopic)}`, {
           method: "POST",
           body: encryptedPayload
@@ -736,7 +745,7 @@
                 await handleCrossDevicePacket(packet);
               }
             } catch (e) {
-              // Ignore non-JSON keepalive lines
+              // Ignore keepalive lines
             }
           }
         }
@@ -747,10 +756,39 @@
       }
     }
 
+    function startReliableSyncPoller() {
+      if (state.pollTimerId) clearInterval(state.pollTimerId);
+      const pollOnce = async () => {
+        if (!state.session || !state.roomTopic) return;
+        try {
+          const res = await fetch(`https://ntfy.sh/${encodeURIComponent(state.roomTopic)}/json?poll=1&since=6h&_=${Date.now()}`, {
+            cache: "no-store"
+          });
+          if (!res.ok) return;
+          const text = await res.text();
+          const lines = text.split("\n").filter(Boolean);
+          for (const line of lines) {
+            try {
+              const evt = JSON.parse(line);
+              if (evt.event === "message" && evt.message) {
+                const decryptedStr = await decryptText(evt.message);
+                const packet = JSON.parse(decryptedStr);
+                await handleCrossDevicePacket(packet);
+              }
+            } catch (e) {}
+          }
+        } catch (err) {}
+      };
+      pollOnce();
+      state.pollTimerId = setInterval(pollOnce, 2000);
+    }
+
     async function handleCrossDevicePacket(packet) {
       if (!packet || !state.session) return;
       if (packet.type === "CHAT_MSG" && packet.message) {
         const m = packet.message;
+        const now = Date.now();
+        if (m.expiresAt && m.expiresAt <= now) return;
         if (!state.messages.some(existing => existing.id === m.id)) {
           state.messages.push(m);
           state.messages.sort((a, b) => (a.ts || 0) - (b.ts || 0));
@@ -770,14 +808,38 @@
       }
     }
 
+    function bindDataConnection(conn) {
+      if (!conn) return;
+      state.dataConn = conn;
+      conn.on("data", async (encryptedPayload) => {
+        try {
+          const decryptedStr = await decryptText(encryptedPayload);
+          const packet = JSON.parse(decryptedStr);
+          await handleCrossDevicePacket(packet);
+        } catch (e) {}
+      });
+    }
+
     function initCrossDevicePeer() {
       if (!state.session || !state.roomTopic || typeof Peer === "undefined") return;
       if (state.peer) {
         try { state.peer.destroy(); } catch (e) {}
       }
       const myPeerId = `${state.roomTopic}_${state.session.role}`;
+      const partnerRole = state.session.role === "him" ? "her" : "him";
+      const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
+
       const peer = new Peer(myPeerId, { debug: 0 });
       state.peer = peer;
+
+      peer.on("open", () => {
+        const conn = peer.connect(partnerPeerId, { reliable: true });
+        bindDataConnection(conn);
+      });
+
+      peer.on("connection", (incomingConn) => {
+        bindDataConnection(incomingConn);
+      });
 
       peer.on("call", (incomingCall) => {
         state.incomingCallObj = incomingCall;
@@ -811,6 +873,7 @@
       renderMessages();
       renderMoments();
       startCrossDeviceMessageStream();
+      startReliableSyncPoller();
       initCrossDevicePeer();
       startLiveSessionMonitor();
       showToast("🔒", "Private encrypted room unlocked");
@@ -835,6 +898,10 @@
       if (state.monitorId) {
         clearInterval(state.monitorId);
         state.monitorId = null;
+      }
+      if (state.pollTimerId) {
+        clearInterval(state.pollTimerId);
+        state.pollTimerId = null;
       }
       if (state.msgStreamAbort) {
         state.msgStreamAbort.abort();
@@ -864,6 +931,7 @@
         state.messages = [
           {
             id: "welcome_1",
+            ts: 0,
             sender: "system",
             text: "End-to-end encrypted space ready. Only the two of you can read messages or start voice & video calls here.",
             cipher: "AES256GCM::INIT_HANDSHAKE_OK",
@@ -1008,6 +1076,24 @@
       renderMoments();
       publishCrossDevicePacket({ type: "MOMENTS_SYNC", moments: state.moments });
     }
+
+    function renderMoments() {
+      const list = document.getElementById("moments-list");
+      if (!list) return;
+      if (state.moments.length === 0) {
+        list.innerHTML = `<p class="text-xs text-center text-slate-400 py-6">No shared moments added yet. Add your first date idea above!</p>`;
+        return;
+      }
+      list.innerHTML = state.moments
+        .map(m => `
+          <div onclick="toggleMoment('${m.id}')" class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-between gap-3 cursor-pointer transition hover:bg-slate-200/70 dark:hover:bg-slate-800">
+            <span class="text-xs font-medium ${m.done ? "line-through text-slate-400" : ""}">${escapeHtml(m.text)}</span>
+            <span class="text-base">${m.done ? "✅" : "⬜"}</span>
+          </div>
+        `)
+        .join("");
+    }
+
     function attachRemoteMediaStream(remoteStream, type) {
       const remoteAudio = document.getElementById("remote-audio");
       if (remoteAudio) {
@@ -1207,50 +1293,6 @@
         saveCoupleData();
         renderMessages();
         publishCrossDevicePacket({ type: "CHAT_MSG", message: logMsg });
-      }
-    }
-
-    function toggleCallMute() {
-      state.call.muted = !state.call.muted;
-      if (state.call.stream) {
-        state.call.stream.getAudioTracks().forEach(t => (t.enabled = !state.call.muted));
-      }
-      document.getElementById("btn-call-mute").textContent = state.call.muted ? "🔇" : "🎙️";
-    }
-
-    function switchCallMode() {
-      const nextMode = state.call.type === "voice" ? "video" : "voice";
-      endCoupleCall(true);
-      startCoupleCall(nextMode);
-    }
-
-    function endCoupleCall(silent) {
-      if (state.call.timerId) {
-        clearInterval(state.call.timerId);
-        state.call.timerId = null;
-      }
-      if (state.call.stream) {
-        state.call.stream.getTracks().forEach(t => t.stop());
-        state.call.stream = null;
-      }
-      const duration = state.call.seconds;
-      const callType = state.call.type;
-      state.call.active = false;
-      document.getElementById("call-overlay").classList.add("hidden");
-
-      if (!silent && state.session) {
-        const mins = String(Math.floor(duration / 60)).padStart(2, "0");
-        const secs = String(duration % 60).padStart(2, "0");
-        const logMsg = {
-          id: "call_" + Date.now(),
-          sender: state.session.role,
-          text: `${callType === "video" ? "📹 Video call" : "📞 Voice call"} ended (${mins}:${secs})`,
-          cipher: "AES256GCM::CALL_SESSION_LOG",
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        };
-        state.messages.push(logMsg);
-        saveCoupleData();
-        renderMessages();
       }
     }
 
