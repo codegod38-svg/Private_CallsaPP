@@ -520,6 +520,8 @@
       moments: [],
       monitorId: null,
       pollTimerId: null,
+      peerRetryTimerId: null,
+      callSignalingTimerId: null,
       roomTopic: "",
       msgStreamAbort: null,
       peer: null,
@@ -527,6 +529,8 @@
       activeMediaCall: null,
       incomingCallObj: null,
       incomingCallType: "voice",
+      ringtoneCtx: null,
+      ringtoneTimerId: null,
       deferredInstallPrompt: null,
       call: {
         active: false,
@@ -543,6 +547,45 @@
       pendingPhotoOneTime: false,
       activeOneTimeMsgId: null
     };
+
+    // Play a gentle incoming call ringtone using Web Audio API (no external audio URLs)
+    function startIncomingRingtone() {
+      stopIncomingRingtone();
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        state.ringtoneCtx = ctx;
+        const ringPulse = () => {
+          if (!state.ringtoneCtx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.18);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.46);
+        };
+        ringPulse();
+        state.ringtoneTimerId = setInterval(ringPulse, 1600);
+      } catch (e) {}
+    }
+
+    function stopIncomingRingtone() {
+      if (state.ringtoneTimerId) {
+        clearInterval(state.ringtoneTimerId);
+        state.ringtoneTimerId = null;
+      }
+      if (state.ringtoneCtx) {
+        try { state.ringtoneCtx.close(); } catch (e) {}
+        state.ringtoneCtx = null;
+      }
+    }
 
     // Capture Android Chrome PWA install prompt when available
     window.addEventListener("beforeinstallprompt", (e) => {
@@ -718,18 +761,29 @@
     function connectOutgoingPeerCall(partnerPeerId, stream, type) {
       if (!state.call.active || !state.peer || state.peer.destroyed) return;
       const statusText = document.getElementById("call-status-text");
-      const mediaCall = state.peer.call(partnerPeerId, stream, { metadata: { callType: type } });
-      state.activeMediaCall = mediaCall;
-      if (mediaCall) {
-        mediaCall.on("stream", (remoteStream) => {
-          attachRemoteMediaStream(remoteStream, state.call.type);
-        });
-        mediaCall.on("error", () => {
-          if (state.call.active && statusText) {
-            statusText.textContent = "Ringing partner...";
-          }
-        });
-      }
+      try {
+        const mediaCall = state.peer.call(partnerPeerId, stream, { metadata: { callType: type } });
+        state.activeMediaCall = mediaCall;
+        if (mediaCall) {
+          mediaCall.on("stream", (remoteStream) => {
+            if (state.callSignalingTimerId) {
+              clearInterval(state.callSignalingTimerId);
+              state.callSignalingTimerId = null;
+            }
+            attachRemoteMediaStream(remoteStream, state.call.type);
+          });
+          mediaCall.on("close", () => {
+            if (state.call.active && statusText) {
+              statusText.textContent = "Partner disconnected • Waiting...";
+            }
+          });
+          mediaCall.on("error", () => {
+            if (state.call.active && statusText) {
+              statusText.textContent = "Ringing partner...";
+            }
+          });
+        }
+      } catch (e) {}
     }
 
     async function startCoupleCall(type) {
@@ -751,6 +805,14 @@
       partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
       statusText.textContent = "Ringing partner's phone...";
       updateCallMediaUI();
+
+      // Send relay call invite immediately so partner's phone rings even if WebRTC peer is waking up
+      publishCrossDevicePacket({
+        type: "CALL_INVITE",
+        callType: type,
+        from: state.session.role,
+        ts: Date.now()
+      });
 
       try {
         const stream = await acquireCallStream(wantVideo, state.call.facingMode);
@@ -774,6 +836,25 @@
         } else if (state.peer) {
           state.peer.once("open", () => connectOutgoingPeerCall(partnerPeerId, stream, type));
         }
+
+        // Keep retrying WebRTC handshake every 3s while ringing until partner picks up
+        if (state.callSignalingTimerId) clearInterval(state.callSignalingTimerId);
+        state.callSignalingTimerId = setInterval(() => {
+          if (!state.call.active || state.call.seconds > 0) {
+            clearInterval(state.callSignalingTimerId);
+            state.callSignalingTimerId = null;
+            return;
+          }
+          publishCrossDevicePacket({
+            type: "CALL_INVITE",
+            callType: state.call.type,
+            from: state.session.role,
+            ts: Date.now()
+          });
+          if (state.peer && state.peer.open && state.call.stream) {
+            connectOutgoingPeerCall(partnerPeerId, state.call.stream, state.call.type);
+          }
+        }, 3000);
       } catch (err) {
         updateCallMediaUI();
         showToast("🎙️", "Allow microphone/camera permission to connect live call");
@@ -785,11 +866,12 @@
     }
 
     async function acceptIncomingCall() {
+      stopIncomingRingtone();
       const incoming = state.incomingCallObj;
       const callType = state.incomingCallType || "voice";
       const wantVideo = callType === "video";
       document.getElementById("incoming-call-modal").classList.add("hidden");
-      if (!incoming || !state.session) return;
+      if (!state.session) return;
 
       state.incomingCallObj = null;
       state.call.active = true;
@@ -820,26 +902,46 @@
         if (vid) vid.srcObject = stream;
         updateCallMediaUI();
 
-        incoming.answer(stream);
-        state.activeMediaCall = incoming;
-        incoming.on("stream", (remoteStream) => {
-          attachRemoteMediaStream(remoteStream, state.call.type);
-        });
-        incoming.on("error", () => {
-          if (state.call.active && statusText) {
-            statusText.textContent = "Reconnecting call...";
+        if (incoming) {
+          incoming.answer(stream);
+          state.activeMediaCall = incoming;
+          incoming.on("stream", (remoteStream) => {
+            attachRemoteMediaStream(remoteStream, state.call.type);
+          });
+          incoming.on("error", () => {
+            if (state.call.active && statusText) {
+              statusText.textContent = "Reconnecting call...";
+            }
+          });
+        } else {
+          // If accepted via relay invite before direct WebRTC offer arrived, initiate call back to partner
+          const partnerRole = state.session.role === "him" ? "her" : "him";
+          const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
+          if (!state.peer || state.peer.destroyed) initCrossDevicePeer();
+          if (state.peer && state.peer.open) {
+            connectOutgoingPeerCall(partnerPeerId, stream, callType);
+          } else if (state.peer) {
+            state.peer.once("open", () => connectOutgoingPeerCall(partnerPeerId, stream, callType));
           }
-        });
+        }
       } catch (err) {
         showToast("🎙️", "Could not access mic/camera to answer call");
       }
     }
 
     function declineIncomingCall() {
+      stopIncomingRingtone();
       document.getElementById("incoming-call-modal").classList.add("hidden");
       if (state.incomingCallObj) {
         try { state.incomingCallObj.close(); } catch (e) {}
         state.incomingCallObj = null;
+      }
+      if (state.session) {
+        publishCrossDevicePacket({
+          type: "CALL_DECLINED",
+          from: state.session.role,
+          ts: Date.now()
+        });
       }
     }
 
@@ -1059,9 +1161,9 @@
           .map(b => b.toString(16).padStart(2, "0"))
           .join("")
           .toUpperCase();
-        state.roomTopic = "usonly_room_" + hex.slice(0, 32).toLowerCase();
+        state.roomTopic = "usonly_live_" + hex.slice(0, 32).toLowerCase();
       } catch (err) {
-        state.roomTopic = "usonly_room_" + coupleId.replace(/[^a-z0-9]/gi, "_");
+        state.roomTopic = "usonly_live_" + coupleId.replace(/[^a-z0-9]/gi, "_");
       }
     }
 
@@ -1100,11 +1202,14 @@
       if (!state.roomTopic) return;
       try {
         const payload = await encodePayload(JSON.stringify(packetObj));
+        // 1. Direct WebRTC DataChannel (instant sub-100ms delivery)
         if (state.dataConn && state.dataConn.open) {
           try { state.dataConn.send(payload); } catch (e) {}
         }
+        // 2. Cloud relay (persists across offline/background states & triggers SSE stream)
         await fetch(`https://ntfy.sh/${encodeURIComponent(state.roomTopic)}`, {
           method: "POST",
+          headers: { "Content-Type": "text/plain" },
           body: payload
         });
       } catch (err) {
@@ -1136,8 +1241,12 @@
 
       try {
         const res = await fetch(`https://ntfy.sh/${encodeURIComponent(state.roomTopic)}/json?since=12h`, {
-          signal: controller.signal
+          signal: controller.signal,
+          cache: "no-store"
         });
+        if (!res.ok || !res.body) {
+          throw new Error("Stream unavailable");
+        }
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -1166,7 +1275,7 @@
         }
       } catch (err) {
         if (err.name !== "AbortError" && state.session) {
-          setTimeout(() => startCrossDeviceMessageStream(), 3000);
+          setTimeout(() => startCrossDeviceMessageStream(), 2500);
         }
       }
     }
@@ -1196,7 +1305,7 @@
         } catch (err) {}
       };
       pollOnce();
-      state.pollTimerId = setInterval(pollOnce, 2000);
+      state.pollTimerId = setInterval(pollOnce, 1800);
     }
 
     function markPartnerMessagesAsSeen() {
@@ -1278,6 +1387,30 @@
         }
       } else if (packet.type === "REQUEST_HISTORY" && packet.by !== state.session.role) {
         sendHistorySyncCatchUp();
+        // Ensure direct PeerJS connection is established when partner comes online
+        if (state.peer && state.peer.open && (!state.dataConn || !state.dataConn.open)) {
+          const partnerRole = state.session.role === "him" ? "her" : "him";
+          const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
+          bindDataConnection(state.peer.connect(partnerPeerId, { reliable: true }));
+        }
+      } else if (packet.type === "CALL_INVITE" && packet.from !== state.session.role) {
+        // Ignore stale invites older than 25 seconds
+        if (packet.ts && now - packet.ts > 25000) return;
+        if (!state.call.active && document.getElementById("incoming-call-modal").classList.contains("hidden")) {
+          state.incomingCallType = packet.callType || "voice";
+          const callerLabel = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
+          document.getElementById("incoming-caller-name").textContent = callerLabel;
+          document.getElementById("incoming-call-type-label").textContent =
+            state.incomingCallType === "video" ? "Incoming Video Call..." : "Incoming Voice Call...";
+          document.getElementById("incoming-call-modal").classList.remove("hidden");
+          startIncomingRingtone();
+        }
+      } else if (packet.type === "CALL_DECLINED" && packet.from !== state.session.role) {
+        if (packet.ts && now - packet.ts > 15000) return;
+        if (state.call.active && state.call.seconds === 0) {
+          showToast("📵", "Partner declined the call");
+          endCoupleCall(true);
+        }
       } else if (packet.type === "MSG_RECEIPT" && Array.isArray(packet.msgIds) && packet.by !== state.session.role) {
         let updated = false;
         state.messages = state.messages.map(m => {
@@ -1311,6 +1444,11 @@
       if (!conn) return;
       state.dataConn = conn;
       conn.on("open", () => {
+        const sub = document.getElementById("partner-subtitle");
+        if (sub && state.session) {
+          const isHim = state.session.role === "him";
+          sub.textContent = `Live Connected • ${isHim ? state.session.herNumber : state.session.hisNumber}`;
+        }
         sendHistorySyncCatchUp();
       });
       conn.on("data", async (payload) => {
@@ -1321,6 +1459,9 @@
           await handleCrossDevicePacket(packet);
         } catch (e) {}
       });
+      conn.on("close", () => {
+        if (state.dataConn === conn) state.dataConn = null;
+      });
     }
 
     function initCrossDevicePeer() {
@@ -1328,6 +1469,11 @@
       if (state.peer) {
         try { state.peer.destroy(); } catch (e) {}
       }
+      if (state.peerRetryTimerId) {
+        clearInterval(state.peerRetryTimerId);
+        state.peerRetryTimerId = null;
+      }
+
       const myPeerId = `${state.roomTopic}_${state.session.role}`;
       const partnerRole = state.session.role === "him" ? "her" : "him";
       const partnerPeerId = `${state.roomTopic}_${partnerRole}`;
@@ -1345,9 +1491,18 @@
       });
       state.peer = peer;
 
+      const tryConnectPartnerData = () => {
+        if (!state.session || !peer || peer.destroyed || !peer.open) return;
+        if (state.dataConn && state.dataConn.open) return;
+        try {
+          const conn = peer.connect(partnerPeerId, { reliable: true });
+          bindDataConnection(conn);
+        } catch (e) {}
+      };
+
       peer.on("open", () => {
-        const conn = peer.connect(partnerPeerId, { reliable: true });
-        bindDataConnection(conn);
+        tryConnectPartnerData();
+        state.peerRetryTimerId = setInterval(tryConnectPartnerData, 4000);
       });
 
       peer.on("connection", (incomingConn) => {
@@ -1357,11 +1512,30 @@
       peer.on("call", (incomingCall) => {
         state.incomingCallObj = incomingCall;
         state.incomingCallType = (incomingCall.metadata && incomingCall.metadata.callType) || "voice";
+        // If user already tapped Accept on the relay invite, auto-answer the incoming WebRTC stream immediately
+        if (state.call.active && state.call.stream) {
+          incomingCall.answer(state.call.stream);
+          state.activeMediaCall = incomingCall;
+          incomingCall.on("stream", (remoteStream) => {
+            attachRemoteMediaStream(remoteStream, state.call.type);
+          });
+          return;
+        }
         const callerLabel = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
         document.getElementById("incoming-caller-name").textContent = callerLabel;
         document.getElementById("incoming-call-type-label").textContent =
           state.incomingCallType === "video" ? "Incoming Video Call..." : "Incoming Voice Call...";
         document.getElementById("incoming-call-modal").classList.remove("hidden");
+        startIncomingRingtone();
+      });
+
+      peer.on("error", (err) => {
+        // Ignore peer-unavailable while waiting for partner to open the app
+        if (err && err.type === "unavailable-id") {
+          setTimeout(() => {
+            if (state.session) initCrossDevicePeer();
+          }, 3000);
+        }
       });
 
       peer.on("disconnected", () => {
@@ -1421,6 +1595,10 @@
         clearInterval(state.pollTimerId);
         state.pollTimerId = null;
       }
+      if (state.peerRetryTimerId) {
+        clearInterval(state.peerRetryTimerId);
+        state.peerRetryTimerId = null;
+      }
       if (state.msgStreamAbort) {
         state.msgStreamAbort.abort();
         state.msgStreamAbort = null;
@@ -1430,6 +1608,7 @@
         state.peer = null;
       }
       if (state.call.active) endCoupleCall(true);
+      stopIncomingRingtone();
       state.session = null;
       localStorage.removeItem("usonly_session");
       document.getElementById("view-main").classList.add("hidden");
@@ -1823,7 +2002,12 @@
     }
 
     function endCoupleCall(silent) {
+      stopIncomingRingtone();
       const wasActive = state.call.active;
+      if (state.callSignalingTimerId) {
+        clearInterval(state.callSignalingTimerId);
+        state.callSignalingTimerId = null;
+      }
       if (state.call.timerId) {
         clearInterval(state.call.timerId);
         state.call.timerId = null;
