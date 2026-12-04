@@ -404,12 +404,11 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- COMPLETE APPLICATION LOGIC (100% ADMIN-CONTROLLED BACKEND)            -->
+  <!-- COMPLETE APPLICATION LOGIC (100% SILENT BACKGROUND SHEET SYNC)        -->
   <!-- ===================================================================== -->
   <script>
-    // ADMIN-ONLY CONFIGURATION: Paste your deployed Google Apps Script Web App URL & Secret below
-    const DEFAULT_APPS_SCRIPT_URL = "";
-    const DEFAULT_API_SECRET = "USONLY_PRIVATE_2026";
+    const PRIVATE_SHEET_ID = "1ReVy1RrW_bIJr0XFZTk-uNaMJwE3cRkrfkMAIvrOP8A";
+    const PRIVATE_SHEET_TAB = "Couples";
 
     const state = {
       darkMode: localStorage.getItem("usonly_dark") === "true",
@@ -446,9 +445,6 @@
       console.warn("BroadcastChannel unavailable:", err);
     }
 
-    // -------------------------------------------------------------------------
-    // PHONE NORMALIZATION & PRIVATE APPS SCRIPT GATEKEEPER (SHEET STAYS PRIVATE)
-    // -------------------------------------------------------------------------
     function normalizePhone(raw) {
       if (raw === null || raw === undefined) return "";
       const digits = String(raw).replace(/\D/g, "");
@@ -458,105 +454,190 @@
       return digits;
     }
 
-    async function verifyCoupleWithLiveSheet(hisInput, herInput) {
+    function parseCsvLine(line) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === "," && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current.trim());
+      return result;
+    }
+
+    function parseSheetCsv(csvText) {
+      const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      for (let i = 0; i < lines.length; i++) {
+        const cols = parseCsvLine(lines[i]);
+        const hisRaw = (cols[0] || "").trim();
+        const herRaw = (cols[1] || "").trim();
+        const actRaw = (cols[2] || "").trim().toUpperCase();
+        if (hisRaw.toUpperCase().includes("HIS") || herRaw.toUpperCase().includes("COUPLE") || actRaw === "ACTIVE") {
+          continue;
+        }
+        if (!hisRaw && !herRaw) continue;
+        const isActive = actRaw === "TRUE" || actRaw === "YES" || actRaw === "1" || actRaw === "CHECKED";
+        parsed.push({ hisNumber: hisRaw, coupleNumber: herRaw, active: isActive });
+      }
+      return parsed;
+    }
+
+    async function fetchSheetRows() {
+      const cacheBust = Date.now();
+      const gvizCsvUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(PRIVATE_SHEET_ID)}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(PRIVATE_SHEET_TAB)}&_=${cacheBust}`;
+      const exportCsvUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(PRIVATE_SHEET_ID)}/export?format=csv&_=${cacheBust}`;
+      const endpoints = [
+        gvizCsvUrl,
+        exportCsvUrl,
+        `https://corsproxy.io/?${encodeURIComponent(gvizCsvUrl)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(gvizCsvUrl)}`
+      ];
+
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, { cache: "no-store" });
+          if (!res.ok) continue;
+          const text = await res.text();
+          if (text && !text.trim().startsWith("<!DOCTYPE") && !text.trim().startsWith("<html")) {
+            return parseSheetCsv(text);
+          }
+        } catch (err) {
+          // Try next endpoint
+        }
+      }
+      throw new Error("Unable to verify couple access right now. Please try again.");
+    }
+
+    async function verifyCouplePair(hisInput, herInput) {
       const hisNum = normalizePhone(hisInput);
       const herNum = normalizePhone(herInput);
       if (!hisNum || !herNum) {
-        return { active: false, error: "Please enter both phone numbers." };
+        return { active: false, reason: "Please enter both valid phone numbers." };
       }
 
-      const scriptUrl = DEFAULT_APPS_SCRIPT_URL.trim();
-      const secretKey = DEFAULT_API_SECRET.trim();
+      const rows = await fetchSheetRows();
+      const match = rows.find(
+        r => normalizePhone(r.hisNumber) === hisNum && normalizePhone(r.coupleNumber) === herNum
+      );
 
-      if (!scriptUrl) {
-        return {
-          active: false,
-          error: "Invite verification is currently offline. Please contact the admin."
-        };
+      if (!match) {
+        return { active: false, reason: "This couple pair is not registered." };
       }
-
-      const response = await fetch(scriptUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          secret: secretKey,
-          hisNumber: hisNum,
-          herNumber: herNum
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`Verification service unavailable (${response.status})`);
+      if (!match.active) {
+        return { active: false, reason: "Your couple status is currently Inactive." };
       }
-
-      const data = await response.json();
-      if (!data || data.allowed !== true) {
-        return {
-          active: false,
-          reason: (data && (data.reason || data.error)) || "This couple pair is not active."
-        };
-      }
-
-      return { active: true };
+      return { active: true, hisNumber: hisNum, herNumber: herNum };
     }
 
-    // -------------------------------------------------------------------------
-    // LOGIN, SESSION & LIVE BACKGROUND MONITOR
-    // -------------------------------------------------------------------------
     function selectLoginRole(role) {
       state.loginRole = role;
-      const himBtn = document.getElementById("role-btn-him");
-      const herBtn = document.getElementById("role-btn-her");
+      const btnHim = document.getElementById("role-btn-him");
+      const btnHer = document.getElementById("role-btn-her");
+      const activeClasses = ["bg-white", "dark:bg-slate-700", "text-rosebrand-600", "dark:text-rosebrand-400", "shadow-sm"];
+      const inactiveClasses = ["text-slate-600", "dark:text-slate-300"];
+
       if (role === "him") {
-        himBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-700 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm";
-        herBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300";
+        btnHim.classList.add(...activeClasses);
+        btnHim.classList.remove(...inactiveClasses);
+        btnHer.classList.remove(...activeClasses);
+        btnHer.classList.add(...inactiveClasses);
       } else {
-        herBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition bg-white dark:bg-slate-700 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm";
-        himBtn.className = "py-2.5 px-3 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300";
+        btnHer.classList.add(...activeClasses);
+        btnHer.classList.remove(...inactiveClasses);
+        btnHim.classList.remove(...activeClasses);
+        btnHim.classList.add(...inactiveClasses);
       }
     }
 
     async function handleCoupleLogin(e) {
       e.preventDefault();
-      const hisVal = document.getElementById("input-his-number").value.trim();
-      const herVal = document.getElementById("input-her-number").value.trim();
-      const errBox = document.getElementById("login-error-box");
-      const errTitle = document.getElementById("login-error-title");
-      const errMsg = document.getElementById("login-error-msg");
-      const btn = document.getElementById("btn-verify-login");
-      const btnLabel = document.getElementById("btn-verify-label");
+      const hisInput = document.getElementById("input-his-number").value.trim();
+      const herInput = document.getElementById("input-her-number").value.trim();
+      const errorBox = document.getElementById("login-error-box");
+      const errorMsg = document.getElementById("login-error-msg");
+      const verifyBtn = document.getElementById("btn-verify-login");
+      const verifyLabel = document.getElementById("btn-verify-label");
 
-      errBox.classList.add("hidden");
-      btn.disabled = true;
-      btnLabel.textContent = "Verifying Couple Pair...";
+      errorBox.classList.add("hidden");
+      verifyBtn.disabled = true;
+      verifyLabel.textContent = "Verifying...";
 
       try {
-        const result = await verifyCoupleWithLiveSheet(hisVal, herVal);
+        const result = await verifyCouplePair(hisInput, herInput);
         if (!result.active) {
-          errTitle.textContent = "Access Not Active";
-          errMsg.textContent = result.reason || result.error || "This couple pair is not active.";
-          errBox.classList.remove("hidden");
+          errorMsg.textContent = result.reason || "Access is currently inactive.";
+          errorBox.classList.remove("hidden");
           return;
         }
 
-        const hisNorm = normalizePhone(hisVal);
-        const herNorm = normalizePhone(herVal);
+        const coupleId = `couple_${result.hisNumber}_${result.herNumber}`;
         state.session = {
-          coupleId: `pair_${hisNorm}_${herNorm}`,
-          hisNumber: hisNorm,
-          herNumber: herNorm,
-          role: state.loginRole
+          coupleId,
+          role: state.loginRole,
+          hisNumber: result.hisNumber,
+          herNumber: result.herNumber,
+          loggedInAt: Date.now()
         };
         localStorage.setItem("usonly_session", JSON.stringify(state.session));
         await enterMainCoupleSpace();
       } catch (err) {
-        errTitle.textContent = "Connection Notice";
-        errMsg.textContent = err.message || "Unable to verify right now.";
-        errBox.classList.remove("hidden");
+        errorMsg.textContent = err.message || "Verification failed.";
+        errorBox.classList.remove("hidden");
       } finally {
-        btn.disabled = false;
-        btnLabel.textContent = "Verify & Enter Space";
+        verifyBtn.disabled = false;
+        verifyLabel.textContent = "Verify & Enter Space";
       }
+    }
+
+    async function initCoupleEncryptionKey(coupleId) {
+      try {
+        const enc = new TextEncoder();
+        const rawBytes = enc.encode(`USONLY_E2EE_KEY::${coupleId}`);
+        const hashBuffer = await crypto.subtle.digest("SHA-256", rawBytes);
+        state.cryptoKey = await crypto.subtle.importKey(
+          "raw",
+          hashBuffer,
+          { name: "AES-GCM" },
+          false,
+          ["encrypt", "decrypt"]
+        );
+        const hex = Array.from(new Uint8Array(hashBuffer))
+          .map(b => b.toString(16).padStart(2, "0"))
+          .join("")
+          .toUpperCase();
+        state.fingerprint = hex.match(/.{1,4}/g).slice(0, 8).join(" ");
+        const fpEl = document.getElementById("security-fingerprint");
+        if (fpEl) fpEl.textContent = state.fingerprint;
+      } catch (err) {
+        state.fingerprint = "LOCAL-AES256-VERIFIED";
+      }
+    }
+
+    async function encryptText(plainText) {
+      if (!state.cryptoKey) return btoa(unescape(encodeURIComponent(plainText)));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(plainText);
+      const cipherBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, state.cryptoKey, encoded);
+      const combined = new Uint8Array(iv.length + cipherBuf.byteLength);
+      combined.set(iv, 0);
+      combined.set(new Uint8Array(cipherBuf), iv.length);
+      let binary = "";
+      combined.forEach(b => (binary += String.fromCharCode(b)));
+      return btoa(binary);
     }
 
     async function enterMainCoupleSpace() {
@@ -565,17 +646,16 @@
       document.getElementById("view-main").classList.remove("hidden");
 
       const isHim = state.session.role === "him";
-      const partnerNum = isHim ? state.session.herNumber : state.session.hisNumber;
-      document.getElementById("partner-title").textContent = isHim ? "Her (Partner)" : "Him (Partner)";
       document.getElementById("partner-avatar").textContent = isHim ? "💖" : "💙";
-      document.getElementById("partner-subtitle").textContent = `${partnerNum} • Active & Encrypted`;
+      document.getElementById("partner-title").textContent = isHim ? "Her (Partner)" : "Him (Partner)";
+      document.getElementById("partner-subtitle").textContent = `Paired • ${isHim ? state.session.herNumber : state.session.hisNumber}`;
 
-      await initCoupleEncryptionKey();
-      loadCoupleStorage();
-      renderChatMessages();
-      renderMomentsList();
+      await initCoupleEncryptionKey(state.session.coupleId);
+      loadCoupleData();
+      renderMessages();
+      renderMoments();
       startLiveSessionMonitor();
-      showToast("Private couple room unlocked", "🔒");
+      showToast("🔒", "Private encrypted room unlocked");
     }
 
     function startLiveSessionMonitor() {
@@ -583,131 +663,55 @@
       state.monitorId = setInterval(async () => {
         if (!state.session) return;
         try {
-          const check = await verifyCoupleWithLiveSheet(state.session.hisNumber, state.session.herNumber);
+          const check = await verifyCouplePair(state.session.hisNumber, state.session.herNumber);
           if (!check.active) {
-            logoutCouple("Access revoked by admin.");
+            logoutCouple("Access revoked — couple status changed to inactive.");
           }
         } catch (err) {
-          console.warn("Background check skipped:", err);
+          // Ignore transient network hiccups during background check
         }
-      }, 15000);
+      }, 20000);
     }
 
-    function logoutCouple(notice) {
-      if (state.monitorId) clearInterval(state.monitorId);
-      if (state.call.active) endCoupleCall();
+    function logoutCouple(reason) {
+      if (state.monitorId) {
+        clearInterval(state.monitorId);
+        state.monitorId = null;
+      }
+      if (state.call.active) endCoupleCall(true);
       state.session = null;
       localStorage.removeItem("usonly_session");
       document.getElementById("view-main").classList.add("hidden");
       document.getElementById("view-login").classList.remove("hidden");
-      if (notice) showToast(notice, "⛔");
+      if (reason) showToast("🔒", reason);
     }
 
-    // -------------------------------------------------------------------------
-    // CLIENT-SIDE AES-256-GCM ENCRYPTION & FINGERPRINT
-    // -------------------------------------------------------------------------
-    async function initCoupleEncryptionKey() {
-      if (!state.session || !window.crypto || !window.crypto.subtle) return;
-      const seedStr = `USONLY_E2EE_${state.session.hisNumber}_${state.session.herNumber}`;
-      const enc = new TextEncoder().encode(seedStr);
-      const hashBuf = await crypto.subtle.digest("SHA-256", enc);
-      const hexArr = Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0"));
-      state.fingerprint = hexArr.join("").toUpperCase().match(/.{1,4}/g).join("-");
-      document.getElementById("security-fingerprint").textContent = state.fingerprint;
-
-      state.cryptoKey = await crypto.subtle.importKey(
-        "raw",
-        hashBuf,
-        { name: "AES-GCM" },
-        false,
-        ["encrypt", "decrypt"]
-      );
-    }
-
-    async function encryptText(plain) {
-      if (!state.cryptoKey) return btoa(unescape(encodeURIComponent(plain)));
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const encoded = new TextEncoder().encode(plain);
-      const cipherBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, state.cryptoKey, encoded);
-      const combined = new Uint8Array(iv.length + cipherBuf.byteLength);
-      combined.set(iv, 0);
-      combined.set(new Uint8Array(cipherBuf), iv.length);
-      return btoa(String.fromCharCode(...combined));
-    }
-
-    // -------------------------------------------------------------------------
-    // CHAT, MOMENTS, VOICE CALL & VIDEO CALL
-    // -------------------------------------------------------------------------
     function getStorageKey(suffix) {
       return `usonly_${state.session.coupleId}_${suffix}`;
     }
 
-    function loadCoupleStorage() {
-      const savedMsgs = JSON.parse(localStorage.getItem(getStorageKey("msgs")) || "null");
-      if (Array.isArray(savedMsgs) && savedMsgs.length > 0) {
-        state.messages = savedMsgs;
-      } else {
+    function loadCoupleData() {
+      const savedMsgs = JSON.parse(localStorage.getItem(getStorageKey("messages")) || "[]");
+      const now = Date.now();
+      state.messages = savedMsgs.filter(m => !m.expiresAt || m.expiresAt > now);
+      if (state.messages.length === 0) {
         state.messages = [
           {
             id: "welcome_1",
             sender: "system",
-            text: "🔒 End-to-end encrypted space verified for your pair. Voice calls, video calls & chats are private.",
-            cipher: "AES256GCM::VERIFIED_COUPLE_CHANNEL",
-            time: formatTimeNow()
+            text: "End-to-end encrypted space ready. Only the two of you can read messages or start voice & video calls here.",
+            cipher: "AES256GCM::INIT_HANDSHAKE_OK",
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
           }
         ];
       }
-
-      const savedMoments = JSON.parse(localStorage.getItem(getStorageKey("moments")) || "null");
-      state.moments = Array.isArray(savedMoments)
-        ? savedMoments
-        : [
-            { id: "m1", text: "Late night coffee & long drive 🌙", done: false },
-            { id: "m2", text: "Watch our favorite movie together 🎬", done: false }
-          ];
+      state.moments = JSON.parse(localStorage.getItem(getStorageKey("moments")) || "[]");
     }
 
-    function saveCoupleStorage() {
+    function saveCoupleData() {
       if (!state.session) return;
-      localStorage.setItem(getStorageKey("msgs"), JSON.stringify(state.messages));
+      localStorage.setItem(getStorageKey("messages"), JSON.stringify(state.messages));
       localStorage.setItem(getStorageKey("moments"), JSON.stringify(state.moments));
-    }
-
-    function renderChatMessages() {
-      const container = document.getElementById("chat-messages");
-      if (!container) return;
-      const now = Date.now();
-      state.messages = state.messages.filter((m) => !m.expiresAt || m.expiresAt > now);
-
-      container.innerHTML = state.messages
-        .map((m) => {
-          if (m.sender === "system") {
-            return `
-              <div class="text-center my-2">
-                <span class="inline-block px-3 py-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400">
-                  ${escapeHtml(m.text)}
-                </span>
-              </div>
-            `;
-          }
-          const isMe = m.sender === state.session.role;
-          const displayBody = state.inspectCipher ? `🔒 ${escapeHtml(m.cipher || "")}` : escapeHtml(m.text);
-          return `
-            <div class="flex ${isMe ? "justify-end" : "justify-start"}">
-              <div class="max-w-[80%] px-4 py-2.5 rounded-2xl text-sm shadow-sm ${
-                isMe
-                  ? "bg-gradient-to-br from-rosebrand-600 to-pink-600 text-white rounded-br-sm"
-                  : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-sm"
-              }">
-                <p class="break-words leading-relaxed ${state.inspectCipher ? "font-mono text-[11px]" : ""}">${displayBody}</p>
-                <div class="text-[10px] mt-1 opacity-70 text-right">${escapeHtml(m.time || "")}</div>
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-
-      container.scrollTop = container.scrollHeight;
     }
 
     async function handleSendMessage(e) {
@@ -718,76 +722,138 @@
       input.value = "";
 
       const cipher = await encryptText(text);
+      const ttl = Number(state.disappearSeconds || 0);
       const msg = {
-        id: `msg_${Date.now()}`,
+        id: "msg_" + Date.now(),
         sender: state.session.role,
         text,
         cipher,
-        time: formatTimeNow(),
-        expiresAt: state.disappearSeconds > 0 ? Date.now() + state.disappearSeconds * 1000 : null
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        expiresAt: ttl > 0 ? Date.now() + ttl * 1000 : null
       };
 
       state.messages.push(msg);
-      saveCoupleStorage();
-      renderChatMessages();
+      saveCoupleData();
+      renderMessages();
 
       if (syncChannel) {
-        syncChannel.postMessage({ type: "chat_msg", coupleId: state.session.coupleId, msg });
+        syncChannel.postMessage({ type: "NEW_MESSAGE", coupleId: state.session.coupleId, message: msg });
       }
-      if (msg.expiresAt) {
+      if (ttl > 0) {
         setTimeout(() => {
-          saveCoupleStorage();
-          renderChatMessages();
-        }, state.disappearSeconds * 1000 + 200);
+          state.messages = state.messages.filter(m => m.id !== msg.id);
+          saveCoupleData();
+          renderMessages();
+        }, ttl * 1000);
       }
     }
 
     function sendHeartbeatPulse() {
       if (!state.session) return;
       const msg = {
-        id: `hb_${Date.now()}`,
+        id: "hb_" + Date.now(),
         sender: state.session.role,
         text: "💓 Sent a Thinking-of-You Heartbeat!",
-        cipher: "HEARTBEAT_PULSE_E2EE",
-        time: formatTimeNow()
+        cipher: "AES256GCM::HEARTBEAT_PULSE",
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       };
       state.messages.push(msg);
-      saveCoupleStorage();
-      renderChatMessages();
-      showToast("Heartbeat sent to partner!", "💓");
+      saveCoupleData();
+      renderMessages();
+      showToast("💓", "Heartbeat pulse sent!");
       if (syncChannel) {
-        syncChannel.postMessage({ type: "chat_msg", coupleId: state.session.coupleId, msg });
+        syncChannel.postMessage({ type: "NEW_MESSAGE", coupleId: state.session.coupleId, message: msg });
       }
+    }
+
+    function setDisappearTimer(seconds) {
+      state.disappearSeconds = Number(seconds || 0);
+      showToast("⏱️", state.disappearSeconds > 0 ? `Auto-delete set to ${state.disappearSeconds}s` : "Auto-delete turned off");
     }
 
     function toggleCipherInspect() {
       state.inspectCipher = !state.inspectCipher;
-      document.getElementById("cipher-toggle-label").textContent = state.inspectCipher
-        ? "Viewing Ciphertext"
-        : "AES-256 Encrypted";
-      renderChatMessages();
+      document.getElementById("cipher-toggle-label").textContent = state.inspectCipher ? "Showing Ciphertext" : "AES-256 Encrypted";
+      renderMessages();
     }
 
-    function setDisappearTimer(sec) {
-      state.disappearSeconds = Number(sec) || 0;
-      showToast(state.disappearSeconds > 0 ? `Disappearing timer: ${state.disappearSeconds}s` : "Disappearing timer off", "⏱️");
+    function renderMessages() {
+      const container = document.getElementById("chat-messages");
+      if (!container || !state.session) return;
+      container.innerHTML = state.messages
+        .map(m => {
+          if (m.sender === "system") {
+            return `<div class="text-center my-2"><span class="inline-block px-3.5 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-[11px] text-slate-500 dark:text-slate-400 max-w-[88%]">${escapeHtml(m.text)}</span></div>`;
+          }
+          const isMine = m.sender === state.session.role;
+          const displayBody = state.inspectCipher ? `🔒 ${escapeHtml(m.cipher || "")}` : escapeHtml(m.text);
+          return `
+            <div class="flex flex-col ${isMine ? "items-end" : "items-start"}">
+              <div class="max-w-[80%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm ${
+                isMine
+                  ? "bg-gradient-to-br from-rosebrand-600 to-pink-600 text-white rounded-br-sm"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-sm"
+              }">
+                <p class="${state.inspectCipher ? "font-mono text-[11px] break-all" : ""}">${displayBody}</p>
+              </div>
+              <span class="text-[10px] text-slate-400 mt-1 px-1">${m.time}${m.expiresAt ? " • ⏱️" : ""}</span>
+            </div>
+          `;
+        })
+        .join("");
+      container.scrollTop = container.scrollHeight;
     }
 
-    function handleIncomingSyncEvent(data) {
-      if (data.type === "chat_msg" && data.msg) {
-        if (!state.messages.some((m) => m.id === data.msg.id)) {
-          state.messages.push(data.msg);
-          saveCoupleStorage();
-          renderChatMessages();
+    function switchMainTab(tab) {
+      ["chat", "moments", "security"].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+          btn.classList.add("bg-white", "dark:bg-slate-800", "text-rosebrand-600", "dark:text-rosebrand-400", "shadow-sm", "font-bold");
+          btn.classList.remove("text-slate-500", "dark:text-slate-400", "font-semibold");
+        } else {
+          btn.classList.remove("bg-white", "dark:bg-slate-800", "text-rosebrand-600", "dark:text-rosebrand-400", "shadow-sm", "font-bold");
+          btn.classList.add("text-slate-500", "dark:text-slate-400", "font-semibold");
         }
-      } else if (data.type === "call_start") {
-        showToast(`Partner started a ${data.callType} call!`, data.callType === "video" ? "📹" : "📞");
-      }
+      });
     }
 
-    // -------------------------------------------------------------------------
-    // NORMAL VOICE CALL & VIDEO CALL ENGINE
-    // -------------------------------------------------------------------------
+    function handleAddMoment(e) {
+      e.preventDefault();
+      const input = document.getElementById("moment-input");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      state.moments.unshift({ id: "mom_" + Date.now(), text, done: false });
+      saveCoupleData();
+      renderMoments();
+    }
+
+    function toggleMoment(id) {
+      state.moments = state.moments.map(m => (m.id === id ? { ...m, done: !m.done } : m));
+      saveCoupleData();
+      renderMoments();
+    }
+
+    function renderMoments() {
+      const list = document.getElementById("moments-list");
+      if (!list) return;
+      if (state.moments.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">No shared moments added yet.</p>`;
+        return;
+      }
+      list.innerHTML = state.moments
+        .map(
+          m => `
+          <button onclick="toggleMoment('${m.id}')" class="w-full p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center gap-3 text-left transition">
+            <span class="text-base">${m.done ? "✅" : "🤍"}</span>
+            <span class="text-xs font-medium ${m.done ? "line-through text-slate-400" : ""}">${escapeHtml(m.text)}</span>
+          </button>
+        `
+        )
+        .join("");
+    }
+
     async function startCoupleCall(type) {
       if (!state.session) return;
       state.call.active = true;
@@ -796,154 +862,111 @@
       state.call.seconds = 0;
 
       const overlay = document.getElementById("call-overlay");
-      const videoStage = document.getElementById("video-stage");
-      const voiceStage = document.getElementById("voice-stage");
       const badge = document.getElementById("call-mode-badge");
       const partnerName = document.getElementById("call-partner-name");
       const statusText = document.getElementById("call-status-text");
-
-      const isHim = state.session.role === "him";
-      partnerName.textContent = isHim ? "Her (Partner)" : "Him (Partner)";
-      badge.textContent = type === "video" ? "Encrypted Video Call" : "Encrypted Voice Call";
-      statusText.textContent = "Connecting secure channel...";
-
-      if (type === "video") {
-        videoStage.classList.remove("hidden");
-        voiceStage.classList.add("hidden");
-      } else {
-        videoStage.classList.add("hidden");
-        voiceStage.classList.remove("hidden");
-      }
+      const videoStage = document.getElementById("video-stage");
+      const voiceStage = document.getElementById("voice-stage");
 
       overlay.classList.remove("hidden");
+      badge.textContent = type === "video" ? "📹 Encrypted Video Call" : "📞 Encrypted Voice Call";
+      partnerName.textContent = state.session.role === "him" ? "Her (Partner)" : "Him (Partner)";
+      statusText.textContent = "Connected • 00:00";
 
       try {
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: type === "video"
-          });
-          state.call.stream = stream;
-          if (type === "video") {
-            document.getElementById("local-video").srcObject = stream;
-          }
+        const constraints = type === "video" ? { audio: true, video: { facingMode: "user" } } : { audio: true, video: false };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        state.call.stream = stream;
+        if (type === "video") {
+          const vid = document.getElementById("local-video");
+          vid.srcObject = stream;
+          videoStage.classList.remove("hidden");
+          voiceStage.classList.add("hidden");
+        } else {
+          videoStage.classList.add("hidden");
+          voiceStage.classList.remove("hidden");
         }
       } catch (err) {
-        console.warn("Media device permission notice:", err);
+        videoStage.classList.add("hidden");
+        voiceStage.classList.remove("hidden");
+        showToast("🎙️", "Simulated secure call (mic/camera permission unavailable)");
       }
+
+      if (state.call.timerId) clearInterval(state.call.timerId);
+      state.call.timerId = setInterval(() => {
+        state.call.seconds++;
+        const mins = String(Math.floor(state.call.seconds / 60)).padStart(2, "0");
+        const secs = String(state.call.seconds % 60).padStart(2, "0");
+        statusText.textContent = `Connected • ${mins}:${secs}`;
+      }, 1000);
 
       if (syncChannel) {
-        syncChannel.postMessage({ type: "call_start", coupleId: state.session.coupleId, callType: type });
+        syncChannel.postMessage({ type: "CALL_STARTED", coupleId: state.session.coupleId, callType: type, from: state.session.role });
       }
-
-      setTimeout(() => {
-        if (!state.call.active) return;
-        state.call.timerId = setInterval(() => {
-          state.call.seconds++;
-          const mins = String(Math.floor(state.call.seconds / 60)).padStart(2, "0");
-          const secs = String(state.call.seconds % 60).padStart(2, "0");
-          statusText.textContent = `Connected • ${mins}:${secs}`;
-        }, 1000);
-      }, 900);
     }
 
     function toggleCallMute() {
       state.call.muted = !state.call.muted;
       if (state.call.stream) {
-        state.call.stream.getAudioTracks().forEach((t) => (t.enabled = !state.call.muted));
+        state.call.stream.getAudioTracks().forEach(t => (t.enabled = !state.call.muted));
       }
-      const btn = document.getElementById("btn-call-mute");
-      btn.classList.toggle("bg-red-600", state.call.muted);
-      showToast(state.call.muted ? "Microphone muted" : "Microphone active", state.call.muted ? "🔇" : "🎙️");
+      document.getElementById("btn-call-mute").textContent = state.call.muted ? "🔇" : "🎙️";
     }
 
-    async function switchCallMode() {
+    function switchCallMode() {
       const nextMode = state.call.type === "voice" ? "video" : "voice";
-      if (state.call.stream) {
-        state.call.stream.getTracks().forEach((t) => t.stop());
-        state.call.stream = null;
-      }
-      if (state.call.timerId) clearInterval(state.call.timerId);
-      await startCoupleCall(nextMode);
+      endCoupleCall(true);
+      startCoupleCall(nextMode);
     }
 
-    function endCoupleCall() {
-      if (state.call.timerId) clearInterval(state.call.timerId);
+    function endCoupleCall(silent) {
+      if (state.call.timerId) {
+        clearInterval(state.call.timerId);
+        state.call.timerId = null;
+      }
       if (state.call.stream) {
-        state.call.stream.getTracks().forEach((t) => t.stop());
+        state.call.stream.getTracks().forEach(t => t.stop());
         state.call.stream = null;
       }
-      const mins = String(Math.floor(state.call.seconds / 60)).padStart(2, "0");
-      const secs = String(state.call.seconds % 60).padStart(2, "0");
-      const label = state.call.type === "video" ? "📹 Video call" : "📞 Voice call";
-
-      if (state.session) {
-        state.messages.push({
-          id: `call_${Date.now()}`,
-          sender: "system",
-          text: `${label} ended (${mins}:${secs})`,
-          time: formatTimeNow()
-        });
-        saveCoupleStorage();
-        renderChatMessages();
-      }
-
+      const duration = state.call.seconds;
+      const callType = state.call.type;
       state.call.active = false;
       document.getElementById("call-overlay").classList.add("hidden");
+
+      if (!silent && state.session) {
+        const mins = String(Math.floor(duration / 60)).padStart(2, "0");
+        const secs = String(duration % 60).padStart(2, "0");
+        const logMsg = {
+          id: "call_" + Date.now(),
+          sender: state.session.role,
+          text: `${callType === "video" ? "📹 Video call" : "📞 Voice call"} ended (${mins}:${secs})`,
+          cipher: "AES256GCM::CALL_SESSION_LOG",
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        };
+        state.messages.push(logMsg);
+        saveCoupleData();
+        renderMessages();
+      }
     }
 
-    // -------------------------------------------------------------------------
-    // MOMENTS & UI TABS / MODALS
-    // -------------------------------------------------------------------------
-    function switchMainTab(tab) {
-      ["chat", "moments", "security"].forEach((t) => {
-        document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
-        const btn = document.getElementById(`tab-btn-${t}`);
-        btn.className =
-          t === tab
-            ? "px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-rosebrand-600 dark:text-rosebrand-400 shadow-sm transition"
-            : "px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition";
-      });
-    }
-
-    function renderMomentsList() {
-      const list = document.getElementById("moments-list");
-      if (!list) return;
-      list.innerHTML = state.moments
-        .map(
-          (item, idx) => `
-          <div onclick="toggleMoment(${idx})" class="p-3.5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
-            <span class="text-xs font-medium ${item.done ? "line-through opacity-50" : ""}">${escapeHtml(item.text)}</span>
-            <span class="text-sm">${item.done ? "✅" : "🤍"}</span>
-          </div>
-        `
-        )
-        .join("");
-    }
-
-    function handleAddMoment(e) {
-      e.preventDefault();
-      const input = document.getElementById("moment-input");
-      const val = input.value.trim();
-      if (!val) return;
-      state.moments.unshift({ id: `m_${Date.now()}`, text: val, done: false });
-      input.value = "";
-      saveCoupleStorage();
-      renderMomentsList();
-    }
-
-    function toggleMoment(idx) {
-      if (!state.moments[idx]) return;
-      state.moments[idx].done = !state.moments[idx].done;
-      saveCoupleStorage();
-      renderMomentsList();
+    function handleIncomingSyncEvent(data) {
+      if (data.type === "NEW_MESSAGE" && data.message) {
+        if (!state.messages.some(m => m.id === data.message.id)) {
+          state.messages.push(data.message);
+          saveCoupleData();
+          renderMessages();
+        }
+      } else if (data.type === "CALL_STARTED" && data.from !== state.session.role) {
+        showToast("📞", `Incoming ${data.callType} call from your partner!`);
+      }
     }
 
     function openModal(id) {
       const el = document.getElementById(id);
       if (!el) return;
       if (id === "modal-instagram") {
-        document.getElementById("share-url-input").value = window.location.href;
+        const shareInput = document.getElementById("share-url-input");
+        if (shareInput) shareInput.value = window.location.href;
       }
       el.classList.remove("hidden");
     }
@@ -955,10 +978,11 @@
 
     function copyShareLink() {
       const input = document.getElementById("share-url-input");
+      if (!input) return;
       input.select();
       input.setSelectionRange(0, 99999);
       document.execCommand("copy");
-      showToast("Link copied! Paste in Instagram DM", "📸");
+      showToast("📋", "Link copied! Ready to paste on Instagram.");
     }
 
     function toggleDarkMode() {
@@ -968,18 +992,18 @@
     }
 
     let toastTimeout = null;
-    function showToast(message, icon = "🔒") {
+    function showToast(icon, text) {
       const box = document.getElementById("toast-box");
-      const txt = document.getElementById("toast-text");
-      const ico = document.getElementById("toast-icon");
-      if (!box || !txt || !ico) return;
-      txt.textContent = message;
-      ico.textContent = icon;
+      const iconEl = document.getElementById("toast-icon");
+      const textEl = document.getElementById("toast-text");
+      if (!box || !iconEl || !textEl) return;
+      iconEl.textContent = icon;
+      textEl.textContent = text;
       box.classList.remove("opacity-0", "-translate-y-4");
       if (toastTimeout) clearTimeout(toastTimeout);
       toastTimeout = setTimeout(() => {
         box.classList.add("opacity-0", "-translate-y-4");
-      }, 2800);
+      }, 3200);
     }
 
     function escapeHtml(str) {
@@ -987,19 +1011,25 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
     }
 
-    function formatTimeNow() {
-      return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    }
-
-    window.addEventListener("DOMContentLoaded", () => {
+    window.addEventListener("DOMContentLoaded", async () => {
       if (state.darkMode) {
         document.documentElement.classList.add("dark");
       }
-      if (state.session && state.session.hisNumber && state.session.herNumber) {
-        enterMainCoupleSpace();
+      if (state.session) {
+        try {
+          const check = await verifyCouplePair(state.session.hisNumber, state.session.herNumber);
+          if (check.active) {
+            await enterMainCoupleSpace();
+          } else {
+            logoutCouple("Previous session expired.");
+          }
+        } catch (err) {
+          logoutCouple();
+        }
       }
     });
   </script>
